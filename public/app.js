@@ -1,5 +1,5 @@
 import { applyDemoSimulation, createDemoState } from "/core/demo-data.js";
-import { diffSnapshots, evaluateStatus, extractSnapshot } from "/core/detector.js?v=9";
+import { diffSnapshots, evaluateStatus, extractSnapshot } from "/core/detector.js?v=11";
 import { encodeQrMatrix, renderQrSvg } from "/core/qrcode.js";
 import {
   checkScanStatus,
@@ -10,18 +10,18 @@ import {
   loginWithHgToken,
   parseManualAuthInput,
   refreshSignToken,
-} from "/core/skland-client.js?v=9";
+} from "/core/skland-client.js?v=11";
 import {
   WALLPAPER_PRESETS,
   pickRandomWallpaperId,
   resolveWallpaperSpec,
-} from "/core/wallpapers.js?v=9";
+} from "/core/wallpapers.js?v=11";
 import {
   clearCustomWallpaperBlob,
   loadCustomWallpaperRecord,
   prepareWallpaperBlob,
   saveCustomWallpaperBlob,
-} from "/core/custom-wallpaper-store.js?v=9";
+} from "/core/custom-wallpaper-store.js?v=11";
 
 const STORAGE_KEY = "PRTS_GUARD_PWA_STATE_V1";
 const MAX_EVENTS = 50;
@@ -66,6 +66,7 @@ const $ = (id) => document.getElementById(id);
 
 let appState = loadPersistedState();
 let pollTimerId = null;
+let resumeTimerId = null;
 let qrTimerId = null;
 let activeScanId = "";
 let activeScanUrl = "";
@@ -438,7 +439,12 @@ async function pollAllCharacters({ forceRefreshBindings = false, manual = false 
     return Math.round(performance.now() - startedAt);
   } catch (err) {
     appState.lastPollAt = nowSec;
-    appState.lastError = err?.message || "拉取森空岛数据失败";
+    const rawMsg = String(err?.message || "");
+    const lowerMsg = rawMsg.toLowerCase();
+    appState.lastError =
+      lowerMsg.includes("load failed") || lowerMsg.includes("failed to fetch")
+        ? "网络连接暂时中断，请点右上角刷新重试"
+        : rawMsg || "拉取森空岛数据失败";
     savePersistedState();
     render();
     return 0;
@@ -1197,8 +1203,18 @@ function initEvents() {
   });
 
   document.addEventListener("visibilitychange", () => {
+    if (resumeTimerId) {
+      clearTimeout(resumeTimerId);
+      resumeTimerId = null;
+    }
     if (document.visibilityState === "visible" && (appState.auth?.cred || appState.demoMode)) {
-      pollAllCharacters();
+      // Wait briefly on iOS/mobile resume so network sockets reconnect cleanly
+      resumeTimerId = setTimeout(() => {
+        resumeTimerId = null;
+        if (document.visibilityState === "visible" && (appState.auth?.cred || appState.demoMode)) {
+          pollAllCharacters();
+        }
+      }, 750);
     }
   });
 }

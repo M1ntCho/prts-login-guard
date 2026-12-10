@@ -20,6 +20,35 @@ export class SklandApiError extends Error {
   }
 }
 
+function isTransientNetworkError(err) {
+  const msg = String(err?.message || "").toLowerCase();
+  return (
+    err?.name === "TypeError" ||
+    msg.includes("load failed") ||
+    msg.includes("failed to fetch") ||
+    msg.includes("networkerror") ||
+    msg.includes("network request failed")
+  );
+}
+
+async function fetchWithRetry(fetchImpl, url, init, retries = 1) {
+  try {
+    return await fetchImpl(url, init);
+  } catch (err) {
+    if (retries > 0 && isTransientNetworkError(err)) {
+      await new Promise((resolve) => setTimeout(resolve, 650));
+      return fetchWithRetry(fetchImpl, url, init, retries - 1);
+    }
+    if (isTransientNetworkError(err)) {
+      throw new SklandApiError("网络连接暂时中断，请检查网络或点右上角刷新重试", {
+        code: -1,
+        status: 0,
+      });
+    }
+    throw err;
+  }
+}
+
 function normalizeBase(apiBase = "") {
   return String(apiBase || "").trim().replace(/\/+$/, "");
 }
@@ -141,7 +170,7 @@ export function parseManualAuthInput(raw) {
  */
 export async function createScanLoginSession(apiBase = "", fetchImpl = globalThis.fetch) {
   const base = normalizeBase(apiBase);
-  const res = await fetchImpl(`${base}/api/hg/gen_scan`, {
+  const res = await fetchWithRetry(fetchImpl, `${base}/api/hg/gen_scan`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ appCode: SKLAND_APP_CODE }),
@@ -167,7 +196,8 @@ export async function createScanLoginSession(apiBase = "", fetchImpl = globalThi
  */
 export async function checkScanStatus(apiBase = "", scanId, fetchImpl = globalThis.fetch) {
   const base = normalizeBase(apiBase);
-  const res = await fetchImpl(
+  const res = await fetchWithRetry(
+    fetchImpl,
     `${base}/api/hg/scan_status?scanId=${encodeURIComponent(scanId)}`,
     { method: "GET" },
   );
@@ -198,7 +228,7 @@ export async function checkScanStatus(apiBase = "", scanId, fetchImpl = globalTh
  */
 export async function exchangeScanCodeForToken(apiBase = "", scanCode, fetchImpl = globalThis.fetch) {
   const base = normalizeBase(apiBase);
-  const res = await fetchImpl(`${base}/api/hg/token_by_scan_code`, {
+  const res = await fetchWithRetry(fetchImpl, `${base}/api/hg/token_by_scan_code`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ scanCode }),
@@ -216,7 +246,7 @@ export async function exchangeScanCodeForToken(apiBase = "", scanCode, fetchImpl
 
 export async function grantOAuthCode(apiBase = "", hgToken, fetchImpl = globalThis.fetch) {
   const base = normalizeBase(apiBase);
-  const res = await fetchImpl(`${base}/api/hg/grant`, {
+  const res = await fetchWithRetry(fetchImpl, `${base}/api/hg/grant`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
@@ -243,7 +273,7 @@ export async function grantOAuthCode(apiBase = "", hgToken, fetchImpl = globalTh
 
 export async function generateCredByCode(apiBase = "", code, fetchImpl = globalThis.fetch) {
   const base = normalizeBase(apiBase);
-  const res = await fetchImpl(`${base}/api/skland/generate_cred`, {
+  const res = await fetchWithRetry(fetchImpl, `${base}/api/skland/generate_cred`, {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
@@ -271,7 +301,7 @@ export async function loginWithHgToken(apiBase = "", hgToken, fetchImpl = global
 
 export async function refreshSignToken(apiBase = "", cred, fetchImpl = globalThis.fetch) {
   const base = normalizeBase(apiBase);
-  const res = await fetchImpl(`${base}/api/skland/refresh`, {
+  const res = await fetchWithRetry(fetchImpl, `${base}/api/skland/refresh`, {
     method: "GET",
     headers: {
       cred,
@@ -299,7 +329,7 @@ async function signedProxyGet(
   const { sign, headerCA } = await computeSklandSign(auth.signToken, upstreamSignPath, queryString, ts);
   const fullUrl = queryString ? `${base}${proxyPath}?${queryString}` : `${base}${proxyPath}`;
 
-  const res = await fetchImpl(fullUrl, {
+  const res = await fetchWithRetry(fetchImpl, fullUrl, {
     method: "GET",
     headers: {
       cred: auth.cred,
