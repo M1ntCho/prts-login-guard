@@ -15,6 +15,7 @@ import {
   parseManualAuthInput,
 } from "../public/core/skland-client.js";
 import worker from "../cloudflare-worker/worker.js";
+import { WALLPAPER_PRESETS, resolveWallpaperCandidates } from "../public/core/wallpapers.js";
 import { createServer } from "../server.mjs";
 
 test("qrcode generates valid square matrix and SVG for Hypergryph scanUrl", () => {
@@ -229,4 +230,39 @@ test("cloudflare-worker serves static assets via env.ASSETS and handles API rout
   assert.equal(notFound.status, 404);
   const body = await notFound.json();
   assert.equal(body.code, -1);
+});
+
+test("wallpapers resolves auto secretary skinId, presets, and none mode cleanly", () => {
+  assert.ok(WALLPAPER_PRESETS.length >= 6);
+  assert.deepEqual(resolveWallpaperCandidates("none", null), []);
+
+  const autoWithSec = resolveWallpaperCandidates("auto", {
+    secretary: "char_1012_skadi2",
+    secretarySkinId: "char_1012_skadi2#2",
+  });
+  assert.equal(
+    autoWithSec[0],
+    "https://torappu.prts.wiki/assets/char_arts/char_1012_skadi2_2.png",
+  );
+  assert.ok(autoWithSec.length >= 2);
+
+  const presetKalts = resolveWallpaperCandidates("kalts", null);
+  assert.equal(
+    presetKalts[0],
+    "https://torappu.prts.wiki/assets/char_arts/char_003_kalts_2.png",
+  );
+
+  const snap = extractSnapshot(
+    {
+      status: {
+        uid: "1001",
+        name: "Dr",
+        secretary: { charId: "char_002_amiya", skinId: "char_002_amiya#2" },
+        ap: { current: 10, max: 135 },
+      },
+    },
+    1765300000,
+  );
+  assert.equal(snap.secretary, "char_002_amiya");
+  assert.equal(snap.secretarySkinId, "char_002_amiya#2");
 });

@@ -1,5 +1,5 @@
 import { applyDemoSimulation, createDemoState } from "/core/demo-data.js";
-import { diffSnapshots, evaluateStatus, extractSnapshot } from "/core/detector.js";
+import { diffSnapshots, evaluateStatus, extractSnapshot } from "/core/detector.js?v=4";
 import { renderQrSvg } from "/core/qrcode.js";
 import {
   checkScanStatus,
@@ -10,7 +10,8 @@ import {
   loginWithHgToken,
   parseManualAuthInput,
   refreshSignToken,
-} from "/core/skland-client.js?v=2";
+} from "/core/skland-client.js?v=4";
+import { WALLPAPER_PRESETS, resolveWallpaperCandidates } from "/core/wallpapers.js?v=4";
 
 const STORAGE_KEY = "PRTS_GUARD_PWA_STATE_V1";
 const MAX_EVENTS = 50;
@@ -22,6 +23,7 @@ const DEFAULT_SETTINGS = {
   cautionWindowMin: 30,
   notifyOnIdle: false,
   notifyOnActivity: true,
+  wallpaper: "auto",
 };
 
 const DEFAULT_STATE = {
@@ -50,6 +52,9 @@ let qrTimerId = null;
 let activeScanId = "";
 let deferredInstallPrompt = null;
 let isPolling = false;
+let activeArtKey = "";
+let activeArtCandidates = [];
+let activeArtIdx = 0;
 
 function loadPersistedState() {
   try {
@@ -283,7 +288,7 @@ async function startQrLoginFlow() {
   }
 }
 
-async function pollAllCharacters({ forceRefreshBindings = false } = {}) {
+async function pollAllCharacters({ forceRefreshBindings = false, manual = false } = {}) {
   const nowSec = Math.floor(Date.now() / 1000);
   if (appState.demoMode) {
     refreshAllStatuses(nowSec);
@@ -304,13 +309,13 @@ async function pollAllCharacters({ forceRefreshBindings = false } = {}) {
   }
   isPolling = true;
   const refreshBtn = $("btnRefresh");
-  if (refreshBtn) {
+  if (manual && refreshBtn) {
     refreshBtn.classList.add("spinning");
     refreshBtn.disabled = true;
   }
 
   const startedAt = performance.now();
-  const prevStatusByUid = appState.statusByUid?.[appState.selectedUid];
+  const prevStatus = appState.statusByUid?.[appState.selectedUid];
 
   try {
     let characters = Array.isArray(appState.characters) ? appState.characters : [];
@@ -515,6 +520,63 @@ function renderDiagnostics(snap, status) {
   }
 }
 
+function syncWallpaperBackdrop(snapshot, statusLevel) {
+  const bodyClasses = ["level-ACTIVE", "level-CAUTION", "level-IDLE"];
+  document.body.classList.remove(...bodyClasses);
+  if (statusLevel === "ACTIVE" || statusLevel === "CAUTION" || statusLevel === "IDLE") {
+    document.body.classList.add(`level-${statusLevel}`);
+  }
+
+  const img = $("bgArtImg");
+  if (!img) return;
+
+  const presetId = appState.settings.wallpaper || "auto";
+  const candidates = resolveWallpaperCandidates(presetId, snapshot);
+  const nextKey = candidates.join("|");
+  if (nextKey === activeArtKey) {
+    return;
+  }
+
+  activeArtKey = nextKey;
+  activeArtCandidates = candidates;
+  activeArtIdx = 0;
+
+  if (!candidates.length) {
+    img.classList.remove("loaded");
+    img.removeAttribute("src");
+    return;
+  }
+
+  img.classList.remove("loaded");
+  img.src = candidates[0];
+}
+
+function renderWallpaperOptions() {
+  const container = $("wallpaperOptions");
+  if (!container) return;
+  container.replaceChildren();
+  const currentId = appState.settings.wallpaper || "auto";
+
+  for (const preset of WALLPAPER_PRESETS) {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = `wp-chip${preset.id === currentId ? " active" : ""}`;
+    btn.textContent = preset.label;
+    btn.addEventListener("click", () => {
+      appState.settings.wallpaper = preset.id;
+      savePersistedState();
+      renderWallpaperOptions();
+      const uid = appState.selectedUid;
+      const snap = uid ? appState.snapshotsByUid?.[uid] || null : null;
+      const level = uid ? appState.statusByUid?.[uid]?.level : "";
+      syncWallpaperBackdrop(snap, level);
+      $("wallpaperDrawer")?.classList.add("hidden");
+      $("btnWallpaper")?.classList.remove("active");
+    });
+    container.appendChild(btn);
+  }
+}
+
 function render() {
   showError(appState.lastError || "");
   $("apiBaseInput").value = appState.apiBase || "";
@@ -524,8 +586,10 @@ function render() {
   $("dashView").classList.toggle("hidden", !isConnected);
   $("btnRefresh").classList.toggle("hidden", !isConnected);
   $("btnLogout").classList.toggle("hidden", !isConnected);
+  renderWallpaperOptions();
 
   if (!isConnected) {
+    syncWallpaperBackdrop(null, "");
     return;
   }
 
@@ -534,6 +598,8 @@ function render() {
 
   const uid = appState.selectedUid;
   const status = appState.statusByUid?.[uid];
+  const snap = appState.snapshotsByUid?.[uid] || null;
+  syncWallpaperBackdrop(snap, status?.level || "");
   $("statusCard").className = `card status-card status-${status?.level || "UNKNOWN"}`;
   $("statusLabel").textContent = status?.label || "尚未采样";
   $("statusSummary").textContent = status?.summary || "等待首次数据同步";
@@ -550,11 +616,11 @@ function render() {
 
   $("chkNotifyIdle").checked = Boolean(appState.settings.notifyOnIdle);
   $("chkNotifyActivity").checked = Boolean(appState.settings.notifyOnActivity);
-  $("selPollInterval").value = String(appState.settings.pollIntervalMin || 2);
+  $("selPollInterval").value = String(appState.settings.pollIntervalMin || 1);
   $("selCautionWindow").value = String(appState.settings.cautionWindowMin || 30);
 
   renderTimeline(appState.eventsByUid?.[uid] || []);
-  renderDiagnostics(appState.snapshotsByUid?.[uid] || null, status);
+  renderDiagnostics(snap, status);
 }
 
 function setupPwaInstallUi() {
@@ -696,8 +762,39 @@ function initEvents() {
     }
   });
 
+  const bgImg = $("bgArtImg");
+  if (bgImg) {
+    bgImg.addEventListener("load", () => {
+      bgImg.classList.add("loaded");
+    });
+    bgImg.addEventListener("error", () => {
+      activeArtIdx += 1;
+      if (activeArtIdx < activeArtCandidates.length) {
+        bgImg.src = activeArtCandidates[activeArtIdx];
+      } else {
+        bgImg.classList.remove("loaded");
+      }
+    });
+  }
+
+  $("btnWallpaper")?.addEventListener("click", (e) => {
+    e.stopPropagation();
+    const drawer = $("wallpaperDrawer");
+    const isHidden = drawer.classList.toggle("hidden");
+    $("btnWallpaper").classList.toggle("active", !isHidden);
+  });
+
+  document.addEventListener("click", (e) => {
+    const drawer = $("wallpaperDrawer");
+    const btn = $("btnWallpaper");
+    if (drawer && !drawer.classList.contains("hidden") && !drawer.contains(e.target) && !btn?.contains(e.target)) {
+      drawer.classList.add("hidden");
+      btn?.classList.remove("active");
+    }
+  });
+
   $("btnRefresh").addEventListener("click", async () => {
-    const elapsedMs = await pollAllCharacters();
+    const elapsedMs = await pollAllCharacters({ manual: true });
     if (elapsedMs > 0 && !appState.lastError) {
       showInfo(`已同步最新数据（${(elapsedMs / 1000).toFixed(1)}s）`);
     }

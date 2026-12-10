@@ -122,6 +122,7 @@ export function extractSnapshot(rawData, fetchedAtSec = Math.floor(Date.now() / 
     latestRecruitStartTs,
     mainStageProgress: status.mainStageProgress || "",
     secretary: status.secretary?.charId || "",
+    secretarySkinId: status.secretary?.skinId || "",
     ap: {
       current: Number(ap.current ?? 0),
       max: Number(ap.max ?? 0),
