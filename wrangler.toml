@@ -1,3 +1,7 @@
 name = "prts-login-guard"
 compatibility_date = "2026-01-01"
-pages_build_output_dir = "./public"
+main = "cloudflare-worker/worker.js"
+
+[assets]
+directory = "./public"
+binding = "ASSETS"
