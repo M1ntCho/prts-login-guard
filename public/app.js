@@ -934,6 +934,7 @@ function render() {
   const apPct = ap?.max ? Math.min(100, Math.round((ap.current / ap.max) * 100)) : 0;
   $("metricAp").textContent = ap?.max ? `${ap.current} / ${ap.max}` : "-- / --";
   $("apProgressBar").style.width = `${apPct}%`;
+  $("metricLastLogin").textContent = formatDateTime(snap?.lastOnlineTs);
   $("metricLastTime").textContent = formatDateTime(status?.effectiveLastActivityTs);
   $("metricIdleMin").textContent =
     status?.idleMinutes !== null && status?.idleMinutes !== undefined

@@ -307,12 +307,13 @@ test("app.bundle.js bundles all core modules cleanly and index.html + sw.js matc
   }
 
   const html = fs.readFileSync(htmlPath, "utf8");
-  assert.ok(html.includes('/app.bundle.js?v=15'));
-  assert.ok(html.includes('/styles.css?v=15'));
+  assert.ok(html.includes('/app.bundle.js?v=16'));
+  assert.ok(html.includes('/styles.css?v=16'));
+  assert.ok(html.includes('id="metricLastLogin"'));
 
   const swText = fs.readFileSync(swPath, "utf8");
-  assert.ok(swText.includes('"/app.bundle.js?v=15"'));
-  assert.ok(swText.includes('"/styles.css?v=15"'));
+  assert.ok(swText.includes('"/app.bundle.js?v=16"'));
+  assert.ok(swText.includes('"/styles.css?v=16"'));
 });
 
 test("fetchPlayerInfo falls back to loginWithHgToken when refreshSignToken retry still fails 401", async () => {
