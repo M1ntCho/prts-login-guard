@@ -24,20 +24,28 @@ function isTransientNetworkError(err) {
   const msg = String(err?.message || "").toLowerCase();
   return (
     err?.name === "TypeError" ||
+    err?.name === "AbortError" ||
     msg.includes("load failed") ||
     msg.includes("failed to fetch") ||
     msg.includes("networkerror") ||
-    msg.includes("network request failed")
+    msg.includes("network request failed") ||
+    msg.includes("aborted") ||
+    msg.includes("timeout")
   );
 }
 
-async function fetchWithRetry(fetchImpl, url, init, retries = 1) {
+async function fetchWithRetry(fetchImpl, url, init, retries = 2, attempt = 0) {
+  const useTimeout = !init?.signal && typeof AbortController === "function";
+  const controller = useTimeout ? new AbortController() : null;
+  const timerId = controller ? setTimeout(() => controller.abort(), 15000) : null;
+  const reqInit = controller ? { ...init, signal: controller.signal } : init;
   try {
-    return await fetchImpl(url, init);
+    return await fetchImpl(url, reqInit);
   } catch (err) {
     if (retries > 0 && isTransientNetworkError(err)) {
-      await new Promise((resolve) => setTimeout(resolve, 650));
-      return fetchWithRetry(fetchImpl, url, init, retries - 1);
+      const backoffMs = attempt === 0 ? 700 : 1400;
+      await new Promise((resolve) => setTimeout(resolve, backoffMs));
+      return fetchWithRetry(fetchImpl, url, init, retries - 1, attempt + 1);
     }
     if (isTransientNetworkError(err)) {
       throw new SklandApiError("网络连接暂时中断，请检查网络或点右上角刷新重试", {
@@ -46,6 +54,10 @@ async function fetchWithRetry(fetchImpl, url, init, retries = 1) {
       });
     }
     throw err;
+  } finally {
+    if (timerId !== null) {
+      clearTimeout(timerId);
+    }
   }
 }
 

@@ -307,12 +307,12 @@ test("app.bundle.js bundles all core modules cleanly and index.html + sw.js matc
   }
 
   const html = fs.readFileSync(htmlPath, "utf8");
-  assert.ok(html.includes('/app.bundle.js?v=13'));
-  assert.ok(html.includes('/styles.css?v=13'));
+  assert.ok(html.includes('/app.bundle.js?v=14'));
+  assert.ok(html.includes('/styles.css?v=14'));
 
   const swText = fs.readFileSync(swPath, "utf8");
-  assert.ok(swText.includes('"/app.bundle.js?v=13"'));
-  assert.ok(swText.includes('"/styles.css?v=13"'));
+  assert.ok(swText.includes('"/app.bundle.js?v=14"'));
+  assert.ok(swText.includes('"/styles.css?v=14"'));
 });
 
 test("fetchPlayerInfo falls back to loginWithHgToken when refreshSignToken retry still fails 401", async () => {
@@ -459,4 +459,23 @@ test("detector v13 catches 1-AP spend, tower, full building rooms, recruit refre
   ]) {
     assert.ok(types.has(expectedType), `Missing event type ${expectedType}`);
   }
+
+  // 3. Long-gap natural recovery (10 -> 176) followed by 20 AP spend uses expectedAp (176 -> 156)
+  const staleRaw = structuredClone(baseRaw);
+  staleRaw.status.ap = { current: 10, max: 210, lastApAddTime: now, completeRecoveryTime: now + 200 * 360 };
+  const snapStale = extractSnapshot(staleRaw, now);
+  const recoveredRaw = structuredClone(staleRaw);
+  const laterSec = now + 166 * 360;
+  recoveredRaw.status.ap = {
+    current: 156,
+    max: 210,
+    lastApAddTime: laterSec,
+    completeRecoveryTime: laterSec + 54 * 360,
+  };
+  const snapRecovered = extractSnapshot(recoveredRaw, laterSec);
+  const longGapEvents = diffSnapshots(snapStale, snapRecovered);
+  const apEv = longGapEvents.find((e) => e.type === "ap_spent");
+  assert.ok(apEv);
+  assert.equal(apEv.title, "理智消耗 176 → 156");
+  assert.ok(apEv.detail.includes("约消耗 20 理智"));
 });

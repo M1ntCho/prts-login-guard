@@ -275,7 +275,10 @@ export function diffSnapshots(prev, curr) {
       const spent = apDecreased ? Math.max(1, expectedAp - currAp.current) : 0;
       events.push({
         type: "ap_spent",
-        title: `理智消耗 ${prevAp.current} → ${currAp.current}`,
+        title:
+          expectedAp > currAp.current
+            ? `理智消耗 ${expectedAp} → ${currAp.current}`
+            : `理智消耗（当前 ${currAp.current}）`,
         detail: spent >= 1 ? `约消耗 ${spent} 理智（疑似正在打关或扫荡）` : "理智回满时间延后（疑似消耗理智）",
         confidence: "high",
         detectedAtSec,
@@ -284,7 +287,7 @@ export function diffSnapshots(prev, curr) {
       const gained = Math.max(1, currAp.current - expectedAp);
       events.push({
         type: "ap_refill",
-        title: `理智异常增加 ${prevAp.current} → ${currAp.current}`,
+        title: `理智异常增加 ${expectedAp} → ${currAp.current}`,
         detail: `超出自然恢复约 +${gained}（疑似使用理智药 / 碎石 / 升级）`,
         confidence: "high",
         detectedAtSec,

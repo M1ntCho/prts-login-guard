@@ -72,6 +72,7 @@ let activeScanId = "";
 let activeScanUrl = "";
 let deferredInstallPrompt = null;
 let isPolling = false;
+let consecutiveNetworkErrors = 0;
 let activeArtKey = "";
 let activeArtCandidates = [];
 let activeArtIdx = 0;
@@ -472,15 +473,37 @@ async function pollAllCharacters({ forceRefreshBindings = false, manual = false 
       appState.settings.notifyOnIdle = false;
     }
 
+    consecutiveNetworkErrors = 0;
     appState.lastPollAt = nowSec;
     appState.lastError = "";
     savePersistedState();
     render();
     return Math.round(performance.now() - startedAt);
   } catch (err) {
-    appState.lastPollAt = nowSec;
     const rawMsg = String(err?.message || "");
     const lowerMsg = rawMsg.toLowerCase();
+    const isTransientNet =
+      (err?.code === -1 && err?.status === 0) ||
+      lowerMsg.includes("load failed") ||
+      lowerMsg.includes("failed to fetch") ||
+      lowerMsg.includes("网络") ||
+      lowerMsg.includes("abort");
+
+    if (
+      isTransientNet &&
+      !manual &&
+      Object.keys(appState.snapshotsByUid || {}).length > 0
+    ) {
+      consecutiveNetworkErrors += 1;
+      if (consecutiveNetworkErrors < 2) {
+        if (lastPollEl) {
+          lastPollEl.textContent = "网络波动，自动重试中...";
+        }
+        return 0;
+      }
+    }
+
+    appState.lastPollAt = nowSec;
     appState.lastError =
       lowerMsg.includes("load failed") || lowerMsg.includes("failed to fetch")
         ? "网络连接暂时中断，请点右上角刷新重试"

@@ -531,7 +531,10 @@ function diffSnapshots(prev, curr) {
       const spent = apDecreased ? Math.max(1, expectedAp - currAp.current) : 0;
       events.push({
         type: "ap_spent",
-        title: `理智消耗 ${prevAp.current} → ${currAp.current}`,
+        title:
+          expectedAp > currAp.current
+            ? `理智消耗 ${expectedAp} → ${currAp.current}`
+            : `理智消耗（当前 ${currAp.current}）`,
         detail: spent >= 1 ? `约消耗 ${spent} 理智（疑似正在打关或扫荡）` : "理智回满时间延后（疑似消耗理智）",
         confidence: "high",
         detectedAtSec,
@@ -540,7 +543,7 @@ function diffSnapshots(prev, curr) {
       const gained = Math.max(1, currAp.current - expectedAp);
       events.push({
         type: "ap_refill",
-        title: `理智异常增加 ${prevAp.current} → ${currAp.current}`,
+        title: `理智异常增加 ${expectedAp} → ${currAp.current}`,
         detail: `超出自然恢复约 +${gained}（疑似使用理智药 / 碎石 / 升级）`,
         confidence: "high",
         detectedAtSec,
@@ -1611,20 +1614,28 @@ function isTransientNetworkError(err) {
   const msg = String(err?.message || "").toLowerCase();
   return (
     err?.name === "TypeError" ||
+    err?.name === "AbortError" ||
     msg.includes("load failed") ||
     msg.includes("failed to fetch") ||
     msg.includes("networkerror") ||
-    msg.includes("network request failed")
+    msg.includes("network request failed") ||
+    msg.includes("aborted") ||
+    msg.includes("timeout")
   );
 }
 
-async function fetchWithRetry(fetchImpl, url, init, retries = 1) {
+async function fetchWithRetry(fetchImpl, url, init, retries = 2, attempt = 0) {
+  const useTimeout = !init?.signal && typeof AbortController === "function";
+  const controller = useTimeout ? new AbortController() : null;
+  const timerId = controller ? setTimeout(() => controller.abort(), 15000) : null;
+  const reqInit = controller ? { ...init, signal: controller.signal } : init;
   try {
-    return await fetchImpl(url, init);
+    return await fetchImpl(url, reqInit);
   } catch (err) {
     if (retries > 0 && isTransientNetworkError(err)) {
-      await new Promise((resolve) => setTimeout(resolve, 650));
-      return fetchWithRetry(fetchImpl, url, init, retries - 1);
+      const backoffMs = attempt === 0 ? 700 : 1400;
+      await new Promise((resolve) => setTimeout(resolve, backoffMs));
+      return fetchWithRetry(fetchImpl, url, init, retries - 1, attempt + 1);
     }
     if (isTransientNetworkError(err)) {
       throw new SklandApiError("网络连接暂时中断，请检查网络或点右上角刷新重试", {
@@ -1633,6 +1644,10 @@ async function fetchWithRetry(fetchImpl, url, init, retries = 1) {
       });
     }
     throw err;
+  } finally {
+    if (timerId !== null) {
+      clearTimeout(timerId);
+    }
   }
 }
 
@@ -2599,6 +2614,7 @@ let activeScanId = "";
 let activeScanUrl = "";
 let deferredInstallPrompt = null;
 let isPolling = false;
+let consecutiveNetworkErrors = 0;
 let activeArtKey = "";
 let activeArtCandidates = [];
 let activeArtIdx = 0;
@@ -2999,15 +3015,37 @@ async function pollAllCharacters({ forceRefreshBindings = false, manual = false 
       appState.settings.notifyOnIdle = false;
     }
 
+    consecutiveNetworkErrors = 0;
     appState.lastPollAt = nowSec;
     appState.lastError = "";
     savePersistedState();
     render();
     return Math.round(performance.now() - startedAt);
   } catch (err) {
-    appState.lastPollAt = nowSec;
     const rawMsg = String(err?.message || "");
     const lowerMsg = rawMsg.toLowerCase();
+    const isTransientNet =
+      (err?.code === -1 && err?.status === 0) ||
+      lowerMsg.includes("load failed") ||
+      lowerMsg.includes("failed to fetch") ||
+      lowerMsg.includes("网络") ||
+      lowerMsg.includes("abort");
+
+    if (
+      isTransientNet &&
+      !manual &&
+      Object.keys(appState.snapshotsByUid || {}).length > 0
+    ) {
+      consecutiveNetworkErrors += 1;
+      if (consecutiveNetworkErrors < 2) {
+        if (lastPollEl) {
+          lastPollEl.textContent = "网络波动，自动重试中...";
+        }
+        return 0;
+      }
+    }
+
+    appState.lastPollAt = nowSec;
     appState.lastError =
       lowerMsg.includes("load failed") || lowerMsg.includes("failed to fetch")
         ? "网络连接暂时中断，请点右上角刷新重试"

@@ -9,13 +9,13 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="罗德岛信标" />
   <link rel="manifest" href="/manifest.webmanifest" />
-  <link rel="apple-touch-icon" href="/icons/icon-180.png?v=13" />
-  <link rel="icon" type="image/svg+xml" href="/icons/logo.svg?v=13" />
-  <link rel="icon" type="image/png" href="/icons/icon-192.png?v=13" />
+  <link rel="apple-touch-icon" href="/icons/icon-180.png?v=14" />
+  <link rel="icon" type="image/svg+xml" href="/icons/logo.svg?v=14" />
+  <link rel="icon" type="image/png" href="/icons/icon-192.png?v=14" />
   <title>罗德岛信标 · ArkBeacon — 明日方舟账号实时监测</title>
-  <link rel="preload" href="/styles.css?v=13" as="style" />
-  <link rel="preload" href="/app.bundle.js?v=13" as="script" crossorigin />
-  <link rel="stylesheet" href="/styles.css?v=13" />
+  <link rel="preload" href="/styles.css?v=14" as="style" />
+  <link rel="preload" href="/app.bundle.js?v=14" as="script" crossorigin />
+  <link rel="stylesheet" href="/styles.css?v=14" />
 </head>
 <body>
   <!-- Vivid Full-Bleed Wallpaper Stage -->
@@ -28,7 +28,54 @@
     <!-- Slim Floating Topbar Pills -->
     <header class="topbar">
       <div class="pill-bar brand-pill">
-        <img src="/icons/logo.svg?v=13" alt="罗德岛信标" class="brand-icon" />
+        <svg class="brand-icon" viewBox="0 0 512 512" fill="none" role="img" aria-label="罗德岛信标">
+          <defs>
+            <linearGradient id="brandBgGrad" x1="64" y1="32" x2="448" y2="480" gradientUnits="userSpaceOnUse">
+              <stop offset="0%" stop-color="#11223a" />
+              <stop offset="55%" stop-color="#0b1627" />
+              <stop offset="100%" stop-color="#09101d" />
+            </linearGradient>
+            <radialGradient id="brandAmbientGlow" cx="50%" cy="46%" r="54%">
+              <stop offset="0%" stop-color="#38bdf8" stop-opacity="0.28" />
+              <stop offset="58%" stop-color="#0ea5e9" stop-opacity="0.08" />
+              <stop offset="100%" stop-color="#09101d" stop-opacity="0" />
+            </radialGradient>
+            <linearGradient id="brandGlassSheen" x1="256" y1="0" x2="256" y2="230" gradientUnits="userSpaceOnUse">
+              <stop offset="0%" stop-color="#ffffff" stop-opacity="0.22" />
+              <stop offset="100%" stop-color="#ffffff" stop-opacity="0" />
+            </linearGradient>
+            <linearGradient id="brandDiamondGrad" x1="140" y1="100" x2="372" y2="412" gradientUnits="userSpaceOnUse">
+              <stop offset="0%" stop-color="#e0f2fe" />
+              <stop offset="50%" stop-color="#38bdf8" />
+              <stop offset="100%" stop-color="#0ea5e9" />
+            </linearGradient>
+            <radialGradient id="brandBeaconBloom" cx="50%" cy="50%" r="50%">
+              <stop offset="0%" stop-color="#7dd3fc" stop-opacity="0.9" />
+              <stop offset="45%" stop-color="#38bdf8" stop-opacity="0.38" />
+              <stop offset="100%" stop-color="#38bdf8" stop-opacity="0" />
+            </radialGradient>
+            <clipPath id="brandSquircleClip">
+              <rect x="0" y="0" width="512" height="512" rx="116" />
+            </clipPath>
+          </defs>
+          <g clip-path="url(#brandSquircleClip)">
+            <rect x="0" y="0" width="512" height="512" rx="116" fill="url(#brandBgGrad)" />
+            <rect x="0" y="0" width="512" height="512" fill="url(#brandAmbientGlow)" />
+            <ellipse cx="256" cy="48" rx="240" ry="150" fill="url(#brandGlassSheen)" />
+            <rect x="6" y="6" width="500" height="500" rx="110" stroke="#bae6fd" stroke-opacity="0.28" stroke-width="4" />
+            <circle cx="256" cy="256" r="176" stroke="#38bdf8" stroke-opacity="0.14" stroke-width="2" stroke-dasharray="10 10" />
+            <circle cx="256" cy="256" r="148" stroke="#38bdf8" stroke-opacity="0.20" stroke-width="2.5" />
+            <line x1="256" y1="54" x2="256" y2="86" stroke="#7dd3fc" stroke-opacity="0.72" stroke-width="5" stroke-linecap="round" />
+            <line x1="256" y1="426" x2="256" y2="458" stroke="#7dd3fc" stroke-opacity="0.72" stroke-width="5" stroke-linecap="round" />
+            <line x1="54" y1="256" x2="86" y2="256" stroke="#7dd3fc" stroke-opacity="0.72" stroke-width="5" stroke-linecap="round" />
+            <line x1="426" y1="256" x2="458" y2="256" stroke="#7dd3fc" stroke-opacity="0.72" stroke-width="5" stroke-linecap="round" />
+            <polygon points="256,96 382,256 256,416 130,256" stroke="url(#brandDiamondGrad)" stroke-width="14" stroke-linejoin="round" fill="#38bdf8" fill-opacity="0.06" />
+            <polygon points="256,144 342,256 256,368 170,256" stroke="#bae6fd" stroke-opacity="0.58" stroke-width="5" stroke-linejoin="round" />
+            <circle cx="256" cy="256" r="64" fill="url(#brandBeaconBloom)" />
+            <circle cx="256" cy="256" r="24" fill="#38bdf8" />
+            <circle cx="256" cy="256" r="12" fill="#ffffff" />
+          </g>
+        </svg>
         <div>
           <div class="brand-title-row">
             <span class="brand-title">罗德岛信标</span>
@@ -333,6 +380,6 @@
     </footer>
   </div>
 
-  <script type="module" src="/app.bundle.js?v=13"></script>
+  <script type="module" src="/app.bundle.js?v=14"></script>
 </body>
 </html>
