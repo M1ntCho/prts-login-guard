@@ -11,56 +11,38 @@
   <link rel="manifest" href="/manifest.webmanifest" />
   <link rel="apple-touch-icon" href="/icons/icon-180.png" />
   <link rel="icon" type="image/png" href="/icons/icon-192.png" />
-  <title>PRTS 顶号哨兵 · 明日方舟防顶号终端</title>
-  <link rel="stylesheet" href="/styles.css?v=5" />
+  <title>PRTS 顶号哨兵 · 明日方舟防顶号检测</title>
+  <link rel="stylesheet" href="/styles.css?v=6" />
 </head>
 <body>
-  <!-- Full-bleed Arknights CG Background Stage -->
+  <!-- Vivid Full-Bleed Wallpaper Stage -->
   <div class="bg-stage" aria-hidden="true">
     <img id="bgArtImg" class="bg-wallpaper" referrerpolicy="no-referrer" alt="" />
     <div class="bg-vignette"></div>
   </div>
 
   <div class="shell">
-    <!-- 3 Floating Smoked-Glass Topbar Pills -->
+    <!-- Slim Floating Topbar Pills -->
     <header class="topbar">
       <div class="pill-bar brand-pill">
         <img src="/icons/icon-192.png" alt="PRTS" class="brand-icon" />
-        <span class="brand-title">PRTS 顶号哨兵</span>
+        <div>
+          <div class="brand-title">PRTS 顶号哨兵</div>
+          <div class="brand-sub">森空岛实时监测 · 官服 / B服</div>
+        </div>
       </div>
-
-      <nav class="pill-bar nav-pill" aria-label="主导航">
-        <button class="nav-tab active" data-tab="home" type="button">
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <path d="M3 10.5L12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"></path>
-          </svg>
-          <span>主页</span>
-        </button>
-        <button class="nav-tab" data-tab="logs" type="button">
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <polyline points="22 12 18 12 15 21 9 3 6 12 2 12"></polyline>
-          </svg>
-          <span>记录</span>
-        </button>
-        <button class="nav-tab" data-tab="guide" type="button">
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"></path>
-            <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"></path>
-          </svg>
-          <span>教程</span>
-        </button>
-      </nav>
 
       <div class="pill-bar tools-pill">
         <button id="btnInstallPwa" class="tool-chip hidden" type="button">安装桌面</button>
-        <button id="btnWallpaper" class="tool-btn" type="button" title="切换壁纸">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <button id="btnWallpaper" class="tool-pill-btn" type="button" title="切换壁纸">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <rect x="3" y="3" width="18" height="18" rx="3"></rect>
             <circle cx="8.5" cy="8.5" r="1.5"></circle>
             <path d="M21 15l-5-5L5 21"></path>
           </svg>
+          <span>壁纸</span>
         </button>
-        <button id="btnRefresh" class="tool-btn hidden" type="button" title="立即检测">
+        <button id="btnRefresh" class="tool-btn hidden" type="button" title="立即刷新检测">
           <span class="refresh-glyph" aria-hidden="true">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
               <path d="M21 12a9 9 0 1 1-2.64-6.36"></path>
@@ -75,14 +57,13 @@
             <line x1="21" y1="12" x2="9" y2="12"></line>
           </svg>
         </button>
-        <span id="userAvatarBadge" class="avatar-dot" title="官服 / B服">PR</span>
       </div>
     </header>
 
     <!-- Wallpaper Picker Drawer -->
     <div id="wallpaperDrawer" class="glass-card wallpaper-drawer hidden">
       <div class="drawer-head">
-        <span>选择背景壁纸（16:9 高清剧情 CG）</span>
+        <span>选择背景壁纸（明日方舟 16:9 原画）</span>
         <span class="muted small">即时切换 · 自动保存</span>
       </div>
       <div id="wallpaperOptions" class="wallpaper-options"></div>
@@ -97,105 +78,70 @@
     <div id="errorBanner" class="banner error-banner hidden"></div>
     <div id="infoBanner" class="banner info-banner hidden"></div>
 
-    <!-- Hero Rounded CG Carousel Banner -->
-    <section id="heroBanner" class="hero-banner">
-      <img id="bannerImg" class="hero-banner-img" referrerpolicy="no-referrer" alt="Arknights CG" />
-      <div class="hero-banner-overlay">
-        <div class="hero-banner-top">
-          <span id="bannerBadge" class="banner-badge pink">哨兵提示</span>
-          <div id="bannerDots" class="banner-dots"></div>
-          <span class="banner-spacer"></span>
-        </div>
-        <div class="hero-banner-arrows">
-          <button id="btnBannerPrev" class="arrow-btn" type="button" aria-label="上一张">‹</button>
-          <button id="btnBannerNext" class="arrow-btn" type="button" aria-label="下一张">›</button>
-        </div>
-        <div class="hero-caption-box">
-          <div id="bannerTitle" class="hero-caption-title">--</div>
-          <div id="bannerDesc" class="hero-caption-desc">--</div>
-        </div>
-      </div>
-    </section>
+    <!-- Auth / QR Scan View (2-column in landscape) -->
+    <main id="authView" class="grid-layout hidden">
+      <section class="glass-card">
+        <div class="pill-tag">无需输密码 · 纯本地存储 · 绝不顶号</div>
+        <h1>森空岛 App 扫码登录</h1>
+        <p class="muted small">
+          支持森空岛绑定的<strong>官服</strong>与<strong>B服</strong>角色。登录凭证仅存在当前设备本地。
+        </p>
 
-    <!-- TAB 1: HOME -->
-    <section id="tabHome" class="tab-panel">
-      <!-- Unauthenticated View -->
-      <div id="authView" class="two-col-grid hidden">
-        <div class="glass-card">
-          <div class="card-head">
-            <span class="icon-badge indigo">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                <rect x="3" y="3" width="7" height="7" rx="1"></rect>
-                <rect x="14" y="3" width="7" height="7" rx="1"></rect>
-                <rect x="3" y="14" width="7" height="7" rx="1"></rect>
-                <path d="M14 14h3v3h-3zM20 14v3h-3M14 20h7"></path>
-              </svg>
-            </span>
-            <span>森空岛 App 扫码登录</span>
+        <div class="qr-stage">
+          <div id="qrBox" class="qr-box">
+            <div class="qr-loading">正在生成官方二维码...</div>
           </div>
-          <p class="muted small">
-            支持森空岛绑定的<strong>官服</strong>与<strong>B服</strong>角色，无需输密码，凭证仅存于当前设备本地。
+          <div id="qrStatusBadge" class="qr-status waiting">请使用森空岛 App 扫一扫</div>
+        </div>
+
+        <div class="btn-row">
+          <button id="btnRefreshQr" class="btn btn-secondary" type="button">刷新二维码</button>
+          <a id="btnOpenSklandApp" class="btn btn-primary" href="#" rel="noopener">拉起森空岛 App</a>
+        </div>
+      </section>
+
+      <div class="stack">
+        <section class="glass-card">
+          <div class="card-title">单手机快速扫码指南</div>
+          <p class="muted small" style="margin: 6px 0 12px;">
+            截图保存左侧/上方二维码 → 打开「森空岛 App」右上角扫一扫 → 选相册截图确认登录，切回本页即自动进入。
           </p>
+          <button id="btnEnterDemo" class="btn btn-ghost full-width" type="button">
+            先体验演示模式（含官服 / B服模拟）
+          </button>
+        </section>
 
-          <div class="qr-stage">
-            <div id="qrBox" class="qr-box">
-              <div class="qr-loading">正在生成官方二维码...</div>
-            </div>
-            <div id="qrStatusBadge" class="qr-status waiting">请使用森空岛 App 扫一扫</div>
+        <details class="glass-card collapse-card">
+          <summary>备用方案：手动导入 Token / Cred</summary>
+          <p class="muted small">
+            也可在森空岛网页登录后打开凭证页，<strong>全选复制整段 JSON</strong> 粘贴进来：
+          </p>
+          <a
+            class="btn btn-secondary full-width"
+            href="https://web-api.skland.com/account/info/hg"
+            target="_blank"
+            rel="noopener"
+          >打开森空岛凭证页 (account/info/hg)</a>
+          <textarea id="manualTokenInput" rows="2" placeholder="粘贴 Token、32 位 Cred 或凭证页整段 JSON..."></textarea>
+          <button id="btnImportManual" class="btn btn-primary full-width" type="button">导入并开始检测</button>
+        </details>
+
+        <details class="glass-card collapse-card">
+          <summary>高级设置：自定义无状态中转地址</summary>
+          <p class="muted small">
+            默认使用同源代理。若静态页单独部署在其他域名，可填入自建 Cloudflare Worker 地址：
+          </p>
+          <div class="proxy-row">
+            <input id="apiBaseInput" type="url" placeholder="留空使用当前站点代理" />
+            <button id="btnSaveApiBase" class="btn btn-secondary" type="button">保存</button>
           </div>
-
-          <div class="btn-row">
-            <button id="btnRefreshQr" class="pill-btn pill-slate" type="button">刷新二维码</button>
-            <a id="btnOpenSklandApp" class="pill-btn pill-indigo" href="#" rel="noopener">拉起森空岛 App</a>
-          </div>
-        </div>
-
-        <div class="stack">
-          <div class="glass-card">
-            <div class="card-head">
-              <span class="icon-badge amber">
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                  <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon>
-                </svg>
-              </span>
-              <span>快速体验与单手机扫码</span>
-            </div>
-            <p class="muted small">
-              若当前只用一台手机：截屏保存左侧二维码 → 打开森空岛 App 右上角扫一扫 → 选相册截图确认登录即可。
-            </p>
-            <button id="btnEnterDemo" class="pill-btn pill-amber full-width" type="button">
-              先体验演示模式（含官服 / B服）
-            </button>
-          </div>
-
-          <details class="glass-card collapse-card">
-            <summary>备用方案：手动导入 Token / Cred</summary>
-            <p class="muted small">
-              可在森空岛网页登录后打开凭证页，<strong>全选复制整段 JSON</strong> 粘贴进来：
-            </p>
-            <a
-              class="pill-btn pill-slate full-width"
-              href="https://web-api.skland.com/account/info/hg"
-              target="_blank"
-              rel="noopener"
-            >打开森空岛凭证页 (account/info/hg)</a>
-            <textarea id="manualTokenInput" rows="2" placeholder="粘贴 Token、32 位 Cred 或凭证页整段 JSON..."></textarea>
-            <button id="btnImportManual" class="pill-btn pill-indigo full-width" type="button">导入并开始检测</button>
-          </details>
-
-          <details class="glass-card collapse-card">
-            <summary>高级设置：自定义无状态中转地址</summary>
-            <p class="muted small">默认使用同源代理；如单独托管静态页，可填自建 Worker 地址：</p>
-            <div class="proxy-row">
-              <input id="apiBaseInput" type="url" placeholder="留空表示使用当前站点代理" />
-              <button id="btnSaveApiBase" class="pill-btn pill-slate" type="button">保存</button>
-            </div>
-          </details>
-        </div>
+        </details>
       </div>
+    </main>
 
-      <!-- Authenticated / Demo Dashboard -->
-      <div id="dashView" class="stack hidden">
+    <!-- Dashboard View (2-column in landscape) -->
+    <main id="dashView" class="grid-layout hidden">
+      <div class="stack dash-primary">
         <div id="demoBar" class="demo-bar hidden">
           <div class="demo-bar-head">
             <span>演示模式（虚拟数据）</span>
@@ -210,247 +156,110 @@
 
         <div id="charList" class="char-switcher"></div>
 
-        <!-- 3-Column Smoked-Glass Metric Row -->
-        <div class="metrics-row">
-          <!-- Card 1: Account & Anti-Kick Risk -->
-          <div id="statusCard" class="glass-card metric-card status-unknown">
-            <div class="card-head-split">
-              <div class="card-head">
-                <span class="icon-badge indigo">
-                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                    <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
-                  </svg>
-                </span>
-                <span id="cardCharTitle" class="card-title-text">待同步角色</span>
-              </div>
-              <span id="cardServerTag" class="server-tag server-official">官服</span>
-            </div>
-
-            <div class="risk-line">
+        <!-- Hero Risk Status Card -->
+        <section id="statusCard" class="glass-card status-card status-unknown">
+          <div class="status-header">
+            <div class="status-badge-wrap">
               <span id="statusDot" class="status-dot"></span>
-              <span id="statusLabel" class="metric-big-label">正在检测...</span>
+              <span id="statusLabel" class="status-label">正在检测...</span>
             </div>
-            <div id="statusSummary" class="muted small card-sub-copy">--</div>
-
-            <div class="card-btn-pair">
-              <button id="btnCardRefresh" class="pill-btn pill-amber" type="button">立即检测</button>
-              <button id="btnCardLogs" class="pill-btn pill-indigo" type="button">活动详情</button>
+            <div class="status-meta-right">
+              <span id="cardCharTag" class="char-inline-tag">--</span>
+              <span id="lastPollText" class="muted tiny tabular">尚未同步</span>
             </div>
           </div>
 
-          <!-- Card 2: Sanity Progress -->
-          <div class="glass-card metric-card">
-            <div class="card-head-split">
-              <div class="card-head">
-                <span class="icon-badge indigo">
-                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                    <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon>
-                  </svg>
-                </span>
-                <span>理智状态</span>
-              </div>
-              <span id="lastPollText" class="muted tiny tabular">--</span>
-            </div>
+          <div id="statusSummary" class="status-summary">--</div>
+          <div id="statusAdvice" class="status-advice">--</div>
 
-            <div id="metricAp" class="metric-hero-val tabular">-- / --</div>
-            <div class="progress-meta">
-              <span class="muted small">当前推算理智比例</span>
-              <span id="apPct" class="tabular small">0%</span>
+          <div class="metrics-grid">
+            <div class="metric">
+              <div class="metric-k">当前推算理智</div>
+              <div id="metricAp" class="metric-v tabular">-- / --</div>
+              <div class="mini-track">
+                <div id="apProgressBar" class="mini-fill" style="width: 0%"></div>
+              </div>
             </div>
-            <div class="progress-track">
-              <div id="apProgressBar" class="progress-fill green" style="width: 0%"></div>
+            <div class="metric">
+              <div class="metric-k">最后活动时间</div>
+              <div id="metricLastTime" class="metric-v tabular">--</div>
+            </div>
+            <div class="metric">
+              <div class="metric-k">已静置时长</div>
+              <div id="metricIdleMin" class="metric-v tabular">--</div>
             </div>
           </div>
+        </section>
 
-          <!-- Card 3: Idle Safety Progress -->
-          <div class="glass-card metric-card">
-            <div class="card-head-split">
-              <div class="card-head">
-                <span class="icon-badge slate">
-                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                    <circle cx="12" cy="12" r="9"></circle>
-                    <polyline points="12 7 12 12 15 14"></polyline>
-                  </svg>
-                </span>
-                <span>静置安全度</span>
-              </div>
-              <span id="metricLastTime" class="muted tiny tabular">--</span>
+        <!-- Controls Card -->
+        <section class="glass-card controls-card">
+          <label class="toggle-row">
+            <div>
+              <div class="toggle-title">空闲时提醒我上号</div>
+              <div class="toggle-desc">保持前台，转为绿灯时自动弹窗 + 提示音</div>
             </div>
+            <input id="chkNotifyIdle" class="switch" type="checkbox" />
+          </label>
 
-            <div id="metricIdleMin" class="metric-hero-val tabular">--</div>
-            <div class="progress-meta">
-              <span id="idleThresholdText" class="muted small">距绿灯阈值进度</span>
-              <span id="idlePct" class="tabular small">0%</span>
+          <label class="toggle-row">
+            <div>
+              <div class="toggle-title">检测到理智 / 基建异动时提醒</div>
+              <div class="toggle-desc">对方开始打关或调整基建时即时提醒</div>
             </div>
-            <div class="progress-track">
-              <div id="idleProgressBar" class="progress-fill indigo" style="width: 0%"></div>
-            </div>
-          </div>
-        </div>
+            <input id="chkNotifyActivity" class="switch" type="checkbox" />
+          </label>
 
-        <!-- 2-Column Bottom Panels -->
-        <div class="two-col-grid">
-          <!-- Left: Controls & Advice -->
-          <div class="glass-card controls-card">
-            <div class="card-head">
-              <span class="icon-badge indigo">
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                  <circle cx="12" cy="12" r="3"></circle>
-                  <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
-                </svg>
-              </span>
-              <span>监测策略与提醒</span>
-            </div>
-
-            <div id="statusAdvice" class="advice-box">--</div>
-
-            <label class="toggle-row">
-              <div>
-                <div class="toggle-title">空闲时提醒我上号</div>
-                <div class="toggle-desc">保持前台，转为绿灯时自动弹窗 + 提示音</div>
-              </div>
-              <input id="chkNotifyIdle" class="switch" type="checkbox" />
+          <div class="select-grid">
+            <label class="select-item">
+              <span>前台检测频率</span>
+              <select id="selPollInterval">
+                <option value="0.5">每 30 秒（极速）</option>
+                <option value="1">每 1 分钟</option>
+                <option value="2">每 2 分钟</option>
+                <option value="3">每 3 分钟</option>
+                <option value="5">每 5 分钟</option>
+              </select>
             </label>
-
-            <label class="toggle-row">
-              <div>
-                <div class="toggle-title">检测到理智 / 基建异动时提醒</div>
-                <div class="toggle-desc">代打开始刷图或调整基建时即时提示</div>
-              </div>
-              <input id="chkNotifyActivity" class="switch" type="checkbox" />
+            <label class="select-item">
+              <span>绿灯空闲阈值</span>
+              <select id="selCautionWindow">
+                <option value="15">15 分钟</option>
+                <option value="30">30 分钟</option>
+                <option value="45">45 分钟</option>
+                <option value="60">60 分钟</option>
+              </select>
             </label>
-
-            <div class="select-grid">
-              <label class="select-item">
-                <span>前台检测频率</span>
-                <select id="selPollInterval">
-                  <option value="0.5">每 30 秒（极速）</option>
-                  <option value="1">每 1 分钟</option>
-                  <option value="2">每 2 分钟</option>
-                  <option value="3">每 3 分钟</option>
-                  <option value="5">每 5 分钟</option>
-                </select>
-              </label>
-              <label class="select-item">
-                <span>绿灯空闲阈值</span>
-                <select id="selCautionWindow">
-                  <option value="15">15 分钟</option>
-                  <option value="30">30 分钟</option>
-                  <option value="45">45 分钟</option>
-                  <option value="60">60 分钟</option>
-                </select>
-              </label>
-            </div>
           </div>
-
-          <!-- Right: Recent Timeline Preview -->
-          <div class="glass-card timeline-card">
-            <div class="card-head-split" style="margin-bottom: 10px;">
-              <div class="card-head">
-                <span class="icon-badge indigo">
-                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                    <line x1="8" y1="6" x2="21" y2="6"></line>
-                    <line x1="8" y1="12" x2="21" y2="12"></line>
-                    <line x1="8" y1="18" x2="21" y2="18"></line>
-                    <line x1="3" y1="6" x2="3.01" y2="6"></line>
-                    <line x1="3" y1="12" x2="3.01" y2="12"></line>
-                    <line x1="3" y1="18" x2="3.01" y2="18"></line>
-                  </svg>
-                </span>
-                <span>最近活动痕迹</span>
-              </div>
-              <button id="btnClearEvents" class="link-btn" type="button">清空记录</button>
-            </div>
-            <div id="timelineList" class="timeline-list"></div>
-          </div>
-        </div>
+        </section>
       </div>
-    </section>
 
-    <!-- TAB 2: FULL LOGS & TIMESTAMPS -->
-    <section id="tabLogs" class="tab-panel hidden">
-      <div class="two-col-grid">
-        <div class="glass-card">
-          <div class="card-head-split" style="margin-bottom: 10px;">
-            <div class="card-head">
-              <span class="icon-badge indigo">
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                  <polyline points="22 12 18 12 15 21 9 3 6 12 2 12"></polyline>
-                </svg>
-              </span>
-              <span>完整活动时间轴</span>
-            </div>
-            <button id="btnClearEventsFull" class="link-btn" type="button">清空记录</button>
+      <div class="stack dash-secondary">
+        <!-- Activity Timeline Card -->
+        <section class="glass-card timeline-card">
+          <div class="timeline-head">
+            <span>最近活动痕迹</span>
+            <button id="btnClearEvents" class="link-btn" type="button">清空记录</button>
           </div>
-          <div id="timelineListFull" class="timeline-list tall"></div>
-        </div>
+          <div id="timelineList" class="timeline-list"></div>
+        </section>
 
-        <div class="glass-card">
-          <div class="card-head" style="margin-bottom: 10px;">
-            <span class="icon-badge slate">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                <circle cx="12" cy="12" r="10"></circle>
-                <line x1="12" y1="16" x2="12" y2="12"></line>
-                <line x1="12" y1="8" x2="12.01" y2="8"></line>
-              </svg>
-            </span>
-            <span>森空岛底层时间戳（排查延迟）</span>
-          </div>
+        <!-- Raw Timestamps Diagnostics -->
+        <details class="glass-card collapse-card">
+          <summary>查看森空岛底层时间戳（排查延迟用）</summary>
           <div id="diagGrid" class="diag-grid"></div>
-        </div>
+        </details>
       </div>
-    </section>
-
-    <!-- TAB 3: GUIDE -->
-    <section id="tabGuide" class="tab-panel hidden">
-      <div class="two-col-grid">
-        <div class="glass-card">
-          <div class="card-head" style="margin-bottom: 10px;">
-            <span class="icon-badge indigo">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                <rect x="5" y="2" width="14" height="20" rx="2" ry="2"></rect>
-                <line x1="12" y1="18" x2="12.01" y2="18"></line>
-              </svg>
-            </span>
-            <span>手机 / iPad 安装成桌面 App</span>
-          </div>
-          <ul class="guide-list">
-            <li><strong>iPhone / iPad：</strong>用 Safari 打开 <code>ark.joeychen.cn</code> → 点底部「分享」→「添加到主屏幕」。</li>
-            <li><strong>安卓手机：</strong>用 Chrome / Edge / 系统浏览器打开 → 点击「安装桌面 / 添加到主屏幕」。</li>
-            <li><strong>单手机扫码：</strong>截图保存登录二维码 → 打开「森空岛 App」右上角扫一扫 → 从相册选取截图确认登录。</li>
-            <li><strong>B服用户：</strong>先在森空岛 App 内绑定你的「明日方舟（Bilibili服）」角色，即可自动识别切换。</li>
-          </ul>
-        </div>
-
-        <div class="glass-card">
-          <div class="card-head" style="margin-bottom: 10px;">
-            <span class="icon-badge amber">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"></path>
-                <line x1="12" y1="9" x2="12" y2="13"></line>
-                <line x1="12" y1="17" x2="12.01" y2="17"></line>
-              </svg>
-            </span>
-            <span>检测原理与已知盲区</span>
-          </div>
-          <ul class="guide-list">
-            <li><strong>为什么绝不顶号：</strong>程序只访问森空岛社区存档，绝不登录游戏客户端。</li>
-            <li><strong>如何防误报：</strong>自动排除每 6 分钟 +1 的自然回理智与公招自然到期，只抓打关、日常、基建换班/收菜、无人机与登录时间变化。</li>
-            <li><strong>同步延迟：</strong>森空岛后端有约 1～5 分钟同步缓存；且对方在打肉鸽、演习或关卡尚未结算前存档不会变化，绿灯仅代表“大概率空闲”。</li>
-          </ul>
-        </div>
-      </div>
-    </section>
+    </main>
 
     <footer class="footer">
       <div class="footer-pill">
-        <span>凭证仅存在设备本地 <code>localStorage</code>，无状态代理零记录</span>
+        <span>凭证仅存于设备本地 <code>localStorage</code>，无状态代理零记录；森空岛存在 1~5 分钟延迟，肉鸽/演习未结算暂不可见</span>
         <span>·</span>
         <a href="https://github.com/M1ntCho/prts-login-guard" target="_blank" rel="noopener">GitHub 开源代码</a>
       </div>
     </footer>
   </div>
 
-  <script type="module" src="/app.js?v=5"></script>
+  <script type="module" src="/app.js?v=6"></script>
 </body>
 </html>

@@ -1,5 +1,5 @@
 import { applyDemoSimulation, createDemoState } from "/core/demo-data.js";
-import { diffSnapshots, evaluateStatus, extractSnapshot } from "/core/detector.js?v=5";
+import { diffSnapshots, evaluateStatus, extractSnapshot } from "/core/detector.js?v=6";
 import { renderQrSvg } from "/core/qrcode.js";
 import {
   checkScanStatus,
@@ -10,12 +10,11 @@ import {
   loginWithHgToken,
   parseManualAuthInput,
   refreshSignToken,
-} from "/core/skland-client.js?v=5";
+} from "/core/skland-client.js?v=6";
 import {
-  BANNER_SLIDES,
   WALLPAPER_PRESETS,
   resolveWallpaperCandidates,
-} from "/core/wallpapers.js?v=5";
+} from "/core/wallpapers.js?v=6";
 
 const STORAGE_KEY = "PRTS_GUARD_PWA_STATE_V1";
 const MAX_EVENTS = 50;
@@ -53,12 +52,9 @@ const $ = (id) => document.getElementById(id);
 let appState = loadPersistedState();
 let pollTimerId = null;
 let qrTimerId = null;
-let bannerTimerId = null;
 let activeScanId = "";
 let deferredInstallPrompt = null;
 let isPolling = false;
-let activeTab = "home";
-let bannerIndex = 0;
 let activeArtKey = "";
 let activeArtCandidates = [];
 let activeArtIdx = 0;
@@ -486,62 +482,9 @@ function renderWallpaperOptions() {
   }
 }
 
-function renderHeroBanner() {
-  const slide = BANNER_SLIDES[bannerIndex % BANNER_SLIDES.length];
-  const img = $("bannerImg");
-  if (img && img.getAttribute("src") !== slide.imageUrl) {
-    img.src = slide.imageUrl;
-  }
-  const badge = $("bannerBadge");
-  badge.textContent = slide.badge;
-  badge.className = `banner-badge ${slide.badgeTone}`;
-  $("bannerTitle").textContent = slide.title;
-  $("bannerDesc").textContent = slide.desc;
-
-  const dotsWrap = $("bannerDots");
-  dotsWrap.replaceChildren();
-  BANNER_SLIDES.forEach((_, idx) => {
-    const dot = document.createElement("button");
-    dot.type = "button";
-    dot.className = `banner-dot${idx === bannerIndex ? " active" : ""}`;
-    dot.setAttribute("aria-label", `第 ${idx + 1} 张`);
-    dot.addEventListener("click", () => {
-      bannerIndex = idx;
-      renderHeroBanner();
-      resetBannerTimer();
-    });
-    dotsWrap.appendChild(dot);
-  });
-}
-
-function resetBannerTimer() {
-  if (bannerTimerId) clearInterval(bannerTimerId);
-  bannerTimerId = setInterval(() => {
-    if (document.visibilityState === "visible") {
-      bannerIndex = (bannerIndex + 1) % BANNER_SLIDES.length;
-      renderHeroBanner();
-    }
-  }, 8000);
-}
-
-function switchTab(tabName) {
-  activeTab = tabName;
-  document.querySelectorAll(".nav-tab").forEach((el) => {
-    el.classList.toggle("active", el.dataset.tab === tabName);
-  });
-  $("tabHome").classList.toggle("hidden", tabName !== "home");
-  $("tabLogs").classList.toggle("hidden", tabName !== "logs");
-  $("tabGuide").classList.toggle("hidden", tabName !== "guide");
-}
-
 function renderCharacters() {
   const container = $("charList");
   container.replaceChildren();
-  if (appState.characters.length <= 1) {
-    container.classList.add("hidden");
-    return;
-  }
-  container.classList.remove("hidden");
 
   for (const ch of appState.characters) {
     const btn = document.createElement("button");
@@ -573,14 +516,14 @@ function renderCharacters() {
   }
 }
 
-function fillTimelineContainer(container, events) {
-  if (!container) return;
-  container.replaceChildren();
+function renderTimeline(events) {
+  const list = $("timelineList");
+  list.replaceChildren();
   if (!events || events.length === 0) {
     const empty = document.createElement("div");
     empty.className = "timeline-empty";
     empty.textContent = "暂无记录到的异动痕迹（持续静置中）";
-    container.appendChild(empty);
+    list.appendChild(empty);
     return;
   }
 
@@ -602,7 +545,7 @@ function fillTimelineContainer(container, events) {
 
     body.append(titleEl, detailEl);
     row.append(timeEl, body);
-    container.appendChild(row);
+    list.appendChild(row);
   }
 }
 
@@ -643,7 +586,6 @@ function render() {
   $("btnLogout").classList.toggle("hidden", !isConnected);
 
   if (!isConnected) {
-    $("userAvatarBadge").textContent = "PR";
     return;
   }
 
@@ -655,53 +597,29 @@ function render() {
   const status = appState.statusByUid?.[uid];
   const snap = appState.snapshotsByUid?.[uid] || null;
 
-  $("userAvatarBadge").textContent = (ch?.nickName || "DR").slice(0, 2);
-  $("cardCharTitle").textContent = ch?.nickName || `UID ${uid}`;
-  const serverTag = $("cardServerTag");
-  serverTag.textContent = ch?.serverLabel || "官服";
-  serverTag.className = `server-tag ${ch?.serverType === "bilibili" ? "server-bilibili" : "server-official"}`;
-
-  $("statusCard").className = `glass-card metric-card status-${status?.level || "UNKNOWN"}`;
+  $("statusCard").className = `glass-card status-card status-${status?.level || "UNKNOWN"}`;
   $("statusLabel").textContent = status?.label || "尚未采样";
   $("statusSummary").textContent = status?.summary || "等待首次数据同步";
   $("statusAdvice").textContent = status?.advice || "";
-  $("lastPollText").textContent = appState.lastPollAt ? `同步 ${formatClock(appState.lastPollAt)}` : "--";
+  $("cardCharTag").textContent = ch ? `${ch.nickName} · ${ch.serverLabel}` : "--";
+  $("lastPollText").textContent = appState.lastPollAt ? `同步于 ${formatClock(appState.lastPollAt)}` : "尚未同步";
 
-  // Metric 2: Sanity Progress
   const ap = status?.estimatedAp;
   const apPct = ap?.max ? Math.min(100, Math.round((ap.current / ap.max) * 100)) : 0;
   $("metricAp").textContent = ap?.max ? `${ap.current} / ${ap.max}` : "-- / --";
-  $("apPct").textContent = `${apPct}%`;
-  const apBar = $("apProgressBar");
-  apBar.style.width = `${apPct}%`;
-  apBar.className = `progress-fill ${apPct >= 90 ? "amber" : "green"}`;
-
-  // Metric 3: Idle Safety Progress
-  const threshold = Number(appState.settings.cautionWindowMin || 30);
-  const idleMin = status?.idleMinutes;
-  const idlePct =
-    idleMin !== null && idleMin !== undefined
-      ? Math.min(100, Math.round((idleMin / threshold) * 100))
-      : 0;
+  $("apProgressBar").style.width = `${apPct}%`;
+  $("metricLastTime").textContent = formatDateTime(status?.effectiveLastActivityTs);
   $("metricIdleMin").textContent =
-    idleMin !== null && idleMin !== undefined ? `${idleMin} 分钟` : "--";
-  $("idleThresholdText").textContent = `距 ${threshold}m 绿灯`;
-  $("idlePct").textContent = `${idlePct}%`;
-  const idleBar = $("idleProgressBar");
-  idleBar.style.width = `${idlePct}%`;
-  idleBar.className = `progress-fill ${status?.level === "IDLE" ? "green" : status?.level === "CAUTION" ? "amber" : "indigo"}`;
-  $("metricLastTime").textContent = status?.effectiveLastActivityTs
-    ? `活跃 ${formatClock(status.effectiveLastActivityTs)}`
-    : "--";
+    status?.idleMinutes !== null && status?.idleMinutes !== undefined
+      ? `${status.idleMinutes} 分钟`
+      : "--";
 
   $("chkNotifyIdle").checked = Boolean(appState.settings.notifyOnIdle);
   $("chkNotifyActivity").checked = Boolean(appState.settings.notifyOnActivity);
   $("selPollInterval").value = String(appState.settings.pollIntervalMin || 1);
-  $("selCautionWindow").value = String(threshold);
+  $("selCautionWindow").value = String(appState.settings.cautionWindowMin || 30);
 
-  const events = appState.eventsByUid?.[uid] || [];
-  fillTimelineContainer($("timelineList"), events);
-  fillTimelineContainer($("timelineListFull"), events);
+  renderTimeline(appState.eventsByUid?.[uid] || []);
   renderDiagnostics(snap, status);
 }
 
@@ -739,22 +657,6 @@ function setupPwaInstallUi() {
 }
 
 function initEvents() {
-  document.querySelectorAll(".nav-tab").forEach((btn) => {
-    btn.addEventListener("click", () => switchTab(btn.dataset.tab));
-  });
-
-  $("btnBannerPrev").addEventListener("click", () => {
-    bannerIndex = (bannerIndex - 1 + BANNER_SLIDES.length) % BANNER_SLIDES.length;
-    renderHeroBanner();
-    resetBannerTimer();
-  });
-
-  $("btnBannerNext").addEventListener("click", () => {
-    bannerIndex = (bannerIndex + 1) % BANNER_SLIDES.length;
-    renderHeroBanner();
-    resetBannerTimer();
-  });
-
   const bgImg = $("bgArtImg");
   if (bgImg) {
     bgImg.addEventListener("load", () => {
@@ -891,16 +793,12 @@ function initEvents() {
     }
   });
 
-  const handleManualRefresh = async () => {
+  $("btnRefresh").addEventListener("click", async () => {
     const elapsedMs = await pollAllCharacters({ manual: true });
     if (elapsedMs > 0 && !appState.lastError) {
       showInfo(`已同步最新数据（${(elapsedMs / 1000).toFixed(1)}s）`);
     }
-  };
-
-  $("btnRefresh").addEventListener("click", handleManualRefresh);
-  $("btnCardRefresh").addEventListener("click", handleManualRefresh);
-  $("btnCardLogs").addEventListener("click", () => switchTab("logs"));
+  });
 
   $("btnLogout").addEventListener("click", () => {
     stopPollTimer();
@@ -912,15 +810,13 @@ function initEvents() {
     startQrLoginFlow();
   });
 
-  const clearEvents = () => {
+  $("btnClearEvents").addEventListener("click", () => {
     if (appState.selectedUid) {
       appState.eventsByUid[appState.selectedUid] = [];
       savePersistedState();
       render();
     }
-  };
-  $("btnClearEvents").addEventListener("click", clearEvents);
-  $("btnClearEventsFull").addEventListener("click", clearEvents);
+  });
 
   $("chkNotifyIdle").addEventListener("change", async (e) => {
     appState.settings.notifyOnIdle = e.target.checked;
@@ -956,9 +852,6 @@ function initEvents() {
 
 setupPwaInstallUi();
 initEvents();
-renderHeroBanner();
-resetBannerTimer();
-switchTab("home");
 refreshAllStatuses();
 render();
 

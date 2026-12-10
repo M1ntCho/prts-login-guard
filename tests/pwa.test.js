@@ -15,11 +15,7 @@ import {
   parseManualAuthInput,
 } from "../public/core/skland-client.js";
 import worker from "../cloudflare-worker/worker.js";
-import {
-  BANNER_SLIDES,
-  WALLPAPER_PRESETS,
-  resolveWallpaperCandidates,
-} from "../public/core/wallpapers.js";
+import { WALLPAPER_PRESETS, resolveWallpaperCandidates } from "../public/core/wallpapers.js";
 import { createServer } from "../server.mjs";
 
 test("qrcode generates valid square matrix and SVG for Hypergryph scanUrl", () => {
@@ -236,16 +232,15 @@ test("cloudflare-worker serves static assets via env.ASSETS and handles API rout
   assert.equal(body.code, -1);
 });
 
-test("wallpapers and banner slides resolve presets, legacy auto fallback, and none mode cleanly", () => {
+test("wallpapers resolve presets, legacy auto fallback, and none mode cleanly", () => {
   assert.ok(WALLPAPER_PRESETS.length >= 6);
-  assert.equal(BANNER_SLIDES.length, 3);
   assert.deepEqual(resolveWallpaperCandidates("none"), []);
 
   const legacyAuto = resolveWallpaperCandidates("auto");
   assert.equal(legacyAuto[0], WALLPAPER_PRESETS[0].url);
 
   const presetReunion = resolveWallpaperCandidates("reunion");
-  assert.equal(presetReunion[0], WALLPAPER_PRESETS[1].url);
+  assert.equal(presetReunion[0], WALLPAPER_PRESETS[2].url);
   assert.equal(presetReunion[1], WALLPAPER_PRESETS[0].url);
 
   const snap = extractSnapshot(
