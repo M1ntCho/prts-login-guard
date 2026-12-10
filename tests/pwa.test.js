@@ -237,53 +237,32 @@ test("cloudflare-worker serves static assets via env.ASSETS and handles API rout
   assert.equal(body.code, -1);
 });
 
-test("wallpapers resolve CG presets, PRTS operator arts, auto secretary, custom uploads, and none mode", () => {
+test("wallpapers resolve 26 full-bleed CG presets, custom uploads, legacy fallbacks, and none mode", () => {
   const cgPresets = WALLPAPER_PRESETS.filter((p) => p.group === "cg");
-  const opPresets = WALLPAPER_PRESETS.filter((p) => p.group === "operator");
   const minPresets = WALLPAPER_PRESETS.filter((p) => p.group === "minimal");
 
-  assert.equal(cgPresets.length, 12);
-  assert.equal(opPresets.length, 15);
+  assert.equal(cgPresets.length, 26);
   assert.equal(minPresets.length, 1);
+  assert.equal(WALLPAPER_PRESETS.length, 27);
 
   assert.deepEqual(resolveWallpaperSpec("none"), { kind: "none", candidates: [] });
   assert.deepEqual(resolveWallpaperCandidates("none"), []);
 
-  const snap = extractSnapshot(
-    {
-      status: {
-        uid: "1001",
-        name: "Dr",
-        secretary: { charId: "char_002_amiya", skinId: "char_002_amiya@winter#1" },
-        ap: { current: 10, max: 135 },
-      },
-    },
-    1765300000,
-  );
-  assert.equal(snap.secretary, "char_002_amiya");
-  assert.equal(snap.secretarySkinId, "char_002_amiya@winter#1");
+  const legacyAuto = resolveWallpaperSpec("auto");
+  assert.equal(legacyAuto.kind, "cg");
+  assert.deepEqual(legacyAuto.candidates, [cgPresets[0].url]);
 
-  const autoWithSnap = resolveWallpaperSpec("auto", { snapshot: snap });
-  assert.equal(autoWithSnap.kind, "operator");
-  assert.equal(
-    autoWithSnap.candidates[0],
-    "https://torappu.prts.wiki/assets/char_arts/char_002_amiya_winter_1.png",
-  );
-  assert.equal(
-    autoWithSnap.candidates[1],
-    "https://torappu.prts.wiki/assets/char_arts/char_002_amiya_2.png",
-  );
-  assert.equal(
-    autoWithSnap.candidates[2],
-    "https://torappu.prts.wiki/assets/char_arts/char_002_amiya_1.png",
-  );
+  const legacyOp = resolveWallpaperSpec("op_wisdel");
+  assert.equal(legacyOp.kind, "cg");
+  assert.deepEqual(legacyOp.candidates, [cgPresets[0].url]);
 
-  const opWisdel = resolveWallpaperSpec("op_wisdel");
-  assert.equal(opWisdel.kind, "operator");
+  const hippogriffSpec = resolveWallpaperSpec("hippogriff");
+  assert.equal(hippogriffSpec.kind, "cg");
   assert.equal(
-    opWisdel.candidates[0],
-    "https://torappu.prts.wiki/assets/char_arts/char_1035_wisdel_2.png",
+    hippogriffSpec.candidates[0],
+    "https://web.hycdn.cn/upload/image/20260812/fe41e31107867399828b9c97784c7cc1.png",
   );
+  assert.equal(hippogriffSpec.candidates[1], cgPresets[0].url);
 
   const customBlob = resolveWallpaperSpec("custom", { customBlobUrl: "blob:test-1" });
   assert.equal(customBlob.kind, "custom");
@@ -294,14 +273,13 @@ test("wallpapers resolve CG presets, PRTS operator arts, auto secretary, custom 
   assert.deepEqual(customUrl.candidates, ["https://example.com/art.jpg", cgPresets[0].url]);
 
   const presetReunion = resolveWallpaperCandidates("reunion");
-  assert.equal(presetReunion[0], cgPresets[2].url);
+  assert.equal(presetReunion[0], cgPresets[1].url);
   assert.equal(presetReunion[1], cgPresets[0].url);
 
-  for (let i = 0; i < 10; i += 1) {
+  for (let i = 0; i < 12; i += 1) {
     const randId = pickRandomWallpaperId("return");
     assert.notEqual(randId, "return");
     assert.notEqual(randId, "none");
-    assert.notEqual(randId, "auto");
-    assert.ok(WALLPAPER_PRESETS.some((p) => p.id === randId));
+    assert.ok(cgPresets.some((p) => p.id === randId));
   }
 });

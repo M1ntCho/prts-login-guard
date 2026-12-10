@@ -1,17 +1,21 @@
 /**
- * Verified Arknights official 16:9 CG wallpapers & PRTS operator full-body arts.
+ * Verified 1600x900 full-bleed Arknights official CG wallpapers.
  * Official CGs require <meta name="referrer" content="no-referrer"> / referrerpolicy="no-referrer".
  */
 
-export const PRTS_CHAR_ART_BASE = "https://torappu.prts.wiki/assets/char_arts/";
-
 export const WALLPAPER_PRESETS = [
-  // Official 16:9 CGs (12)
+  // Official 16:9 Full-Bleed CGs (26)
   {
     id: "return",
     label: "归来 · 凯尔希",
     group: "cg",
     url: "https://web.hycdn.cn/upload/image/20260812/bc2142e7fadb736dc528606402afbb2d.png",
+  },
+  {
+    id: "reunion",
+    label: "离别，重逢",
+    group: "cg",
+    url: "https://web.hycdn.cn/upload/image/20260812/9ff415d4f00bff6bcbc3cbe7b820a08a.png",
   },
   {
     id: "street",
@@ -20,16 +24,22 @@ export const WALLPAPER_PRESETS = [
     url: "https://web.hycdn.cn/upload/image/20260812/65351005c7f3a15f8e7756cd26b54117.png",
   },
   {
-    id: "reunion",
-    label: "离别与重逢",
+    id: "parliament",
+    label: "议会之上",
     group: "cg",
-    url: "https://web.hycdn.cn/upload/image/20260812/9ff415d4f00bff6bcbc3cbe7b820a08a.png",
+    url: "https://web.hycdn.cn/upload/image/20260812/adcbe8619b6e466553f473757f29f08c.png",
   },
   {
-    id: "dusk",
-    label: "昨日黄昏",
+    id: "slay",
+    label: "弑杀",
     group: "cg",
-    url: "https://web.hycdn.cn/upload/image/20260812/7dbfeb0590ffbd733b7b0e0721d7eac2.png",
+    url: "https://web.hycdn.cn/upload/image/20260812/e4b003a32d2508bf149eed69f7fc4bcc.png",
+  },
+  {
+    id: "whereto",
+    label: "往何处去",
+    group: "cg",
+    url: "https://web.hycdn.cn/upload/image/20260812/b9648e80d55d710efe1d740692fd9d82.png",
   },
   {
     id: "farewell",
@@ -38,16 +48,10 @@ export const WALLPAPER_PRESETS = [
     url: "https://web.hycdn.cn/upload/image/20260812/651b02e31587aafa6df8d7c4f2a1e07a.png",
   },
   {
-    id: "parliament",
-    label: "议会之上",
+    id: "dusk",
+    label: "昨日黄昏",
     group: "cg",
-    url: "https://web.hycdn.cn/upload/image/20260812/adcbe8619b6e466553f473757f29f08c.png",
-  },
-  {
-    id: "whereto",
-    label: "往何处去",
-    group: "cg",
-    url: "https://web.hycdn.cn/upload/image/20260812/b9648e80d55d710efe1d740692fd9d82.png",
+    url: "https://web.hycdn.cn/upload/image/20260812/7dbfeb0590ffbd733b7b0e0721d7eac2.png",
   },
   {
     id: "hope",
@@ -68,10 +72,28 @@ export const WALLPAPER_PRESETS = [
     url: "https://web.hycdn.cn/upload/image/20260812/3b8a48d711304cc83b98743c34ceb125.png",
   },
   {
-    id: "hippogriff",
-    label: "骏鹰的荣光",
+    id: "resist",
+    label: "抗拒别离",
     group: "cg",
-    url: "https://web.hycdn.cn/upload/image/20260812/fe41e31107867399828b9c97784c7cc1.png",
+    url: "https://web.hycdn.cn/upload/image/20260812/4e1233d15315be3665c07debf514c8f0.png",
+  },
+  {
+    id: "drones",
+    label: "无人机群",
+    group: "cg",
+    url: "https://web.hycdn.cn/upload/image/20260812/704cc692974e5d3f75efc2868d2079ac.png",
+  },
+  {
+    id: "descent",
+    label: "从天而降",
+    group: "cg",
+    url: "https://web.hycdn.cn/upload/image/20260812/52631a1e439320ec2fb26a632354fe10.png",
+  },
+  {
+    id: "advent",
+    label: "“降临”",
+    group: "cg",
+    url: "https://web.hycdn.cn/upload/image/20260812/170711c020304d9cbf118f0fc77a9a84.png",
   },
   {
     id: "declaration",
@@ -79,97 +101,65 @@ export const WALLPAPER_PRESETS = [
     group: "cg",
     url: "https://web.hycdn.cn/upload/image/20260812/eb75be411b8cd77bb19602d9dace9c05.png",
   },
-
-  // PRTS Operator Arts (15)
   {
-    id: "auto",
-    label: "我的助理 · 自动匹配",
-    group: "operator",
-    url: "",
+    id: "choice",
+    label: "抉择",
+    group: "cg",
+    url: "https://web.hycdn.cn/upload/image/20260812/18d1c049430115c8f9739a373cbb24fb.png",
   },
   {
-    id: "op_amiya",
-    label: "阿米娅",
-    group: "operator",
-    url: `${PRTS_CHAR_ART_BASE}char_002_amiya_2.png`,
+    id: "fool",
+    label: "圣愚，造物",
+    group: "cg",
+    url: "https://web.hycdn.cn/upload/image/20260812/2c9527059fa6ba9b5403e2dca5aaad26.png",
   },
   {
-    id: "op_kalts",
-    label: "凯尔希",
-    group: "operator",
-    url: `${PRTS_CHAR_ART_BASE}char_003_kalts_2.png`,
+    id: "hippogriff",
+    label: "骏鹰的荣光",
+    group: "cg",
+    url: "https://web.hycdn.cn/upload/image/20260812/fe41e31107867399828b9c97784c7cc1.png",
   },
   {
-    id: "op_skadi2",
-    label: "浊心斯卡蒂",
-    group: "operator",
-    url: `${PRTS_CHAR_ART_BASE}char_1012_skadi2_2.png`,
+    id: "surgery",
+    label: "手术室外",
+    group: "cg",
+    url: "https://web.hycdn.cn/upload/image/20260812/b47ce4755b577a162260464bff998413.png",
   },
   {
-    id: "op_texas2",
-    label: "缄默德克萨斯",
-    group: "operator",
-    url: `${PRTS_CHAR_ART_BASE}char_1028_texas2_2.png`,
+    id: "monster",
+    label: "“怪物”",
+    group: "cg",
+    url: "https://web.hycdn.cn/upload/image/20260812/37e1d376af19c7b05de11702f0cb2306.png",
   },
   {
-    id: "op_wisdel",
-    label: "维什戴尔",
-    group: "operator",
-    url: `${PRTS_CHAR_ART_BASE}char_1035_wisdel_2.png`,
+    id: "night",
+    label: "刺杀之夜",
+    group: "cg",
+    url: "https://web.hycdn.cn/upload/image/20260812/874987d2340c159a842d3b204f848ba4.png",
   },
   {
-    id: "op_logos",
-    label: "逻各斯",
-    group: "operator",
-    url: `${PRTS_CHAR_ART_BASE}char_4133_logos_2.png`,
+    id: "ursus",
+    label: "乌萨斯军规",
+    group: "cg",
+    url: "https://web.hycdn.cn/upload/image/20260812/18d76d6ebac344e1a49a194977ee0efd.png",
   },
   {
-    id: "op_shu",
-    label: "黍",
-    group: "operator",
-    url: `${PRTS_CHAR_ART_BASE}char_2025_shu_2.png`,
+    id: "failures",
+    label: "无数失败",
+    group: "cg",
+    url: "https://web.hycdn.cn/upload/image/20260812/458d0df04dacbd0734cb16101a6b70c6.png",
   },
   {
-    id: "op_ling",
-    label: "令",
-    group: "operator",
-    url: `${PRTS_CHAR_ART_BASE}char_2023_ling_2.png`,
+    id: "mercy",
+    label: "“垂怜”",
+    group: "cg",
+    url: "https://web.hycdn.cn/upload/image/20260812/4de7a1306bd00b9818c700589bad9c07.png",
   },
   {
-    id: "op_mlyss",
-    label: "缪尔赛思",
-    group: "operator",
-    url: `${PRTS_CHAR_ART_BASE}char_249_mlyss_2.png`,
-  },
-  {
-    id: "op_cello",
-    label: "塑心",
-    group: "operator",
-    url: `${PRTS_CHAR_ART_BASE}char_245_cello_2.png`,
-  },
-  {
-    id: "op_nearl2",
-    label: "耀骑士临光",
-    group: "operator",
-    url: `${PRTS_CHAR_ART_BASE}char_1014_nearl2_2.png`,
-  },
-  {
-    id: "op_agoat2",
-    label: "纯烬艾雅法拉",
-    group: "operator",
-    url: `${PRTS_CHAR_ART_BASE}char_1016_agoat2_2.png`,
-  },
-  {
-    id: "op_chen2",
-    label: "假日威龙陈",
-    group: "operator",
-    url: `${PRTS_CHAR_ART_BASE}char_1013_chen2_2.png`,
-  },
-  {
-    id: "op_svrash",
-    label: "银灰",
-    group: "operator",
-    url: `${PRTS_CHAR_ART_BASE}char_172_svrash_2.png`,
+    id: "marquis",
+    label: "致侯爵阁下",
+    group: "cg",
+    url: "https://web.hycdn.cn/upload/image/20260812/be97b4eb89c9d353ad42ba579bc116b7.png",
   },
 
   // Minimal (1)
@@ -182,8 +172,6 @@ export const WALLPAPER_PRESETS = [
 ];
 
 const DEFAULT_FALLBACK_URL = WALLPAPER_PRESETS[0].url;
-const OPERATOR_FALLBACK_URL = `${PRTS_CHAR_ART_BASE}char_002_amiya_2.png`;
-const OPERATOR_SECONDARY_FALLBACK_URL = `${PRTS_CHAR_ART_BASE}char_003_kalts_2.png`;
 
 function dedupeStrings(items) {
   const seen = new Set();
@@ -198,37 +186,15 @@ function dedupeStrings(items) {
 }
 
 /**
- * Builds ordered PRTS art candidate URLs from a character snapshot's secretary fields.
- * @param {{ secretary?: string, secretarySkinId?: string } | null} snapshot
- * @returns {string[]}
- */
-export function buildSecretaryArtCandidates(snapshot) {
-  if (!snapshot) return [];
-  const urls = [];
-  const skinId = typeof snapshot.secretarySkinId === "string" ? snapshot.secretarySkinId.trim() : "";
-  const charId = typeof snapshot.secretary === "string" ? snapshot.secretary.trim() : "";
-
-  if (skinId) {
-    const normalizedSkin = skinId.replace(/[@#]/g, "_");
-    urls.push(`${PRTS_CHAR_ART_BASE}${normalizedSkin}.png`);
-  }
-  if (charId) {
-    urls.push(`${PRTS_CHAR_ART_BASE}${charId}_2.png`);
-    urls.push(`${PRTS_CHAR_ART_BASE}${charId}_1.png`);
-  }
-
-  return dedupeStrings(urls);
-}
-
-/**
- * Resolves the rendering mode ("cg" | "operator" | "custom" | "none") and fallback URL list.
+ * Resolves the rendering mode ("cg" | "custom" | "none") and fallback URL list.
+ * Legacy presets such as "auto" or "op_*" gracefully fall back to the default full-bleed CG.
  * @param {string} [presetId]
- * @param {{ snapshot?: any, customBlobUrl?: string, customUrl?: string }} [options]
- * @returns {{ kind: "cg" | "operator" | "custom" | "none", candidates: string[] }}
+ * @param {{ customBlobUrl?: string, customUrl?: string }} [options]
+ * @returns {{ kind: "cg" | "custom" | "none", candidates: string[] }}
  */
 export function resolveWallpaperSpec(
   presetId = "return",
-  { snapshot = null, customBlobUrl = "", customUrl = "" } = {},
+  { customBlobUrl = "", customUrl = "" } = {},
 ) {
   if (presetId === "none") {
     return { kind: "none", candidates: [] };
@@ -245,28 +211,7 @@ export function resolveWallpaperSpec(
     return { kind: "cg", candidates: [DEFAULT_FALLBACK_URL] };
   }
 
-  if (presetId === "auto") {
-    const secCandidates = buildSecretaryArtCandidates(snapshot);
-    if (secCandidates.length > 0) {
-      return {
-        kind: "operator",
-        candidates: dedupeStrings([...secCandidates, OPERATOR_SECONDARY_FALLBACK_URL]),
-      };
-    }
-    return {
-      kind: "operator",
-      candidates: [OPERATOR_FALLBACK_URL, OPERATOR_SECONDARY_FALLBACK_URL],
-    };
-  }
-
-  const preset = WALLPAPER_PRESETS.find((p) => p.id === presetId);
-  if (preset && preset.group === "operator" && preset.url) {
-    return {
-      kind: "operator",
-      candidates: dedupeStrings([preset.url, OPERATOR_FALLBACK_URL]),
-    };
-  }
-
+  const preset = WALLPAPER_PRESETS.find((p) => p.id === presetId && p.group === "cg");
   if (preset && preset.url) {
     return {
       kind: "cg",
@@ -283,7 +228,7 @@ export function resolveWallpaperSpec(
 /**
  * Backward-compatible wrapper returning candidate URLs only.
  * @param {string} [presetId]
- * @param {{ snapshot?: any, customBlobUrl?: string, customUrl?: string }} [options]
+ * @param {{ customBlobUrl?: string, customUrl?: string }} [options]
  * @returns {string[]}
  */
 export function resolveWallpaperCandidates(presetId = "return", options = {}) {
@@ -291,16 +236,13 @@ export function resolveWallpaperCandidates(presetId = "return", options = {}) {
 }
 
 /**
- * Picks a random built-in wallpaper preset ID from CG & operator presets (excluding "auto", "none", and currentId).
+ * Picks a random built-in full-bleed CG wallpaper preset ID (excluding currentId).
  * @param {string} [currentId]
  * @returns {string}
  */
 export function pickRandomWallpaperId(currentId = "") {
   const pool = WALLPAPER_PRESETS.filter(
-    (p) =>
-      (p.group === "cg" || p.group === "operator") &&
-      p.id !== "auto" &&
-      p.id !== currentId,
+    (p) => p.group === "cg" && p.id !== currentId,
   );
   if (pool.length === 0) {
     return "return";

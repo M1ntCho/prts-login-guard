@@ -1,5 +1,5 @@
 import { applyDemoSimulation, createDemoState } from "/core/demo-data.js";
-import { diffSnapshots, evaluateStatus, extractSnapshot } from "/core/detector.js?v=7";
+import { diffSnapshots, evaluateStatus, extractSnapshot } from "/core/detector.js?v=8";
 import { renderQrSvg } from "/core/qrcode.js";
 import {
   checkScanStatus,
@@ -10,23 +10,23 @@ import {
   loginWithHgToken,
   parseManualAuthInput,
   refreshSignToken,
-} from "/core/skland-client.js?v=7";
+} from "/core/skland-client.js?v=8";
 import {
   WALLPAPER_PRESETS,
-  buildSecretaryArtCandidates,
   pickRandomWallpaperId,
   resolveWallpaperSpec,
-} from "/core/wallpapers.js?v=7";
+} from "/core/wallpapers.js?v=8";
 import {
   clearCustomWallpaperBlob,
   loadCustomWallpaperRecord,
   prepareWallpaperBlob,
   saveCustomWallpaperBlob,
-} from "/core/custom-wallpaper-store.js?v=7";
+} from "/core/custom-wallpaper-store.js?v=8";
 
 const STORAGE_KEY = "PRTS_GUARD_PWA_STATE_V1";
 const MAX_EVENTS = 50;
 const BINDINGS_CACHE_TTL_SEC = 3600;
+const VALID_GLASS_STYLES = new Set(["liquid", "frosted", "dark"]);
 
 const DEFAULT_SETTINGS = {
   pollIntervalMin: 1,
@@ -35,7 +35,8 @@ const DEFAULT_SETTINGS = {
   notifyOnIdle: false,
   notifyOnActivity: true,
   wallpaper: "return",
-  wallpaperDim: 16,
+  wallpaperDim: 12,
+  glassStyle: "liquid",
   customWallpaperUrl: "",
   customWallpaperName: "",
   customWallpaperSource: "",
@@ -450,12 +451,21 @@ async function pollAllCharacters({ forceRefreshBindings = false, manual = false 
 
 function applyWallpaperDim() {
   const rawDim = Number(appState.settings.wallpaperDim);
-  const dim = Number.isFinite(rawDim) ? Math.min(65, Math.max(0, Math.round(rawDim))) : 16;
+  const dim = Number.isFinite(rawDim) ? Math.min(65, Math.max(0, Math.round(rawDim))) : 12;
   document.documentElement.style.setProperty("--bg-dim", String(dim));
   const slider = $("wallpaperDimRange");
   const label = $("wallpaperDimValue");
   if (slider) slider.value = String(dim);
   if (label) label.textContent = `${dim}%`;
+}
+
+function applyGlassStyle() {
+  const raw = appState.settings.glassStyle || "liquid";
+  const style = VALID_GLASS_STYLES.has(raw) ? raw : "liquid";
+  document.documentElement.dataset.glass = style;
+  document.querySelectorAll("[data-glass-style]").forEach((btn) => {
+    btn.classList.toggle("active", btn.dataset.glassStyle === style);
+  });
 }
 
 function getEffectiveCustomUrl() {
@@ -465,22 +475,16 @@ function getEffectiveCustomUrl() {
 }
 
 function syncWallpaperBackdrop() {
+  applyGlassStyle();
   applyWallpaperDim();
   const img = $("bgArtImg");
-  const stage = img?.parentElement;
   if (!img) return;
 
   const presetId = appState.settings.wallpaper || "return";
-  const snapshot = appState.snapshotsByUid?.[appState.selectedUid] || null;
   const spec = resolveWallpaperSpec(presetId, {
-    snapshot,
     customBlobUrl,
     customUrl: getEffectiveCustomUrl(),
   });
-
-  const isOp = spec.kind === "operator";
-  stage?.classList.toggle("mode-operator", isOp);
-  img.classList.toggle("mode-operator", isOp);
 
   const nextKey = `${spec.kind}|${spec.candidates.join("|")}`;
   if (nextKey === activeArtKey) {
@@ -502,13 +506,13 @@ function syncWallpaperBackdrop() {
 }
 
 function setActiveWallpaperTab(tab) {
-  activeWallpaperTab = tab;
+  const safeTab = tab === "custom" ? "custom" : "cg";
+  activeWallpaperTab = safeTab;
   document.querySelectorAll(".wp-tab").forEach((el) => {
-    el.classList.toggle("active", el.dataset.wpTab === tab);
+    el.classList.toggle("active", el.dataset.wpTab === safeTab);
   });
-  $("wpPanelCg")?.classList.toggle("hidden", tab !== "cg");
-  $("wpPanelOperator")?.classList.toggle("hidden", tab !== "operator");
-  $("wpPanelCustom")?.classList.toggle("hidden", tab !== "custom");
+  $("wpPanelCg")?.classList.toggle("hidden", safeTab !== "cg");
+  $("wpPanelCustom")?.classList.toggle("hidden", safeTab !== "custom");
   renderWallpaperDrawer();
 }
 
@@ -579,43 +583,6 @@ function renderWallpaperDrawer() {
         drawerRenderedTabs.add("cg");
       }
       cgGrid.querySelectorAll("[data-wp-id]").forEach((el) => {
-        el.classList.toggle("active", el.dataset.wpId === currentId);
-      });
-    }
-  } else if (activeWallpaperTab === "operator") {
-    const opGrid = $("wallpaperGridOperator");
-    if (opGrid) {
-      if (!drawerRenderedTabs.has("operator")) {
-        opGrid.replaceChildren();
-        const snap = appState.snapshotsByUid?.[appState.selectedUid] || null;
-        const secUrls = buildSecretaryArtCandidates(snap);
-        for (const preset of WALLPAPER_PRESETS.filter((p) => p.group === "operator")) {
-          const btn = document.createElement("button");
-          btn.type = "button";
-          btn.className = "wp-op-card";
-          btn.dataset.wpId = preset.id;
-
-          const avatar = document.createElement("img");
-          avatar.className = "wp-op-avatar";
-          avatar.src =
-            preset.id === "auto"
-              ? secUrls[0] || "https://torappu.prts.wiki/assets/char_arts/char_002_amiya_2.png"
-              : preset.url;
-          avatar.alt = preset.label;
-          avatar.loading = "lazy";
-          avatar.referrerPolicy = "no-referrer";
-
-          const name = document.createElement("span");
-          name.className = "wp-op-name";
-          name.textContent = preset.label;
-
-          btn.append(avatar, name);
-          btn.addEventListener("click", () => selectWallpaperPreset(preset.id));
-          opGrid.appendChild(btn);
-        }
-        drawerRenderedTabs.add("operator");
-      }
-      opGrid.querySelectorAll("[data-wp-id]").forEach((el) => {
         el.classList.toggle("active", el.dataset.wpId === currentId);
       });
     }
@@ -839,14 +806,7 @@ function initEvents() {
     $("btnWallpaper").classList.toggle("active", !isHidden);
     if (!isHidden) {
       const curr = appState.settings.wallpaper || "return";
-      const preset = WALLPAPER_PRESETS.find((p) => p.id === curr);
-      if (curr === "custom") {
-        setActiveWallpaperTab("custom");
-      } else if (preset?.group === "operator") {
-        setActiveWallpaperTab("operator");
-      } else {
-        setActiveWallpaperTab(activeWallpaperTab);
-      }
+      setActiveWallpaperTab(curr === "custom" ? "custom" : "cg");
     }
   });
 
@@ -857,10 +817,7 @@ function initEvents() {
 
   $("btnRandomWallpaper")?.addEventListener("click", () => {
     const nextId = pickRandomWallpaperId(appState.settings.wallpaper || "return");
-    const nextPreset = WALLPAPER_PRESETS.find((p) => p.id === nextId);
-    if (nextPreset?.group === "operator" || nextPreset?.group === "cg") {
-      setActiveWallpaperTab(nextPreset.group);
-    }
+    setActiveWallpaperTab("cg");
     selectWallpaperPreset(nextId, { closeDrawer: false });
   });
 
@@ -871,6 +828,16 @@ function initEvents() {
   document.querySelectorAll(".wp-tab").forEach((tabBtn) => {
     tabBtn.addEventListener("click", () => {
       setActiveWallpaperTab(tabBtn.dataset.wpTab || "cg");
+    });
+  });
+
+  document.querySelectorAll("[data-glass-style]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const style = btn.dataset.glassStyle;
+      if (!VALID_GLASS_STYLES.has(style)) return;
+      appState.settings.glassStyle = style;
+      savePersistedState();
+      applyGlassStyle();
     });
   });
 
@@ -1071,6 +1038,7 @@ function initEvents() {
     const preservedWallpaperSettings = {
       wallpaper: appState.settings.wallpaper,
       wallpaperDim: appState.settings.wallpaperDim,
+      glassStyle: appState.settings.glassStyle,
       customWallpaperUrl: appState.settings.customWallpaperUrl,
       customWallpaperName: appState.settings.customWallpaperName,
       customWallpaperSource: appState.settings.customWallpaperSource,

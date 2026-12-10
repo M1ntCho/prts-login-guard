@@ -1,18 +1,64 @@
 :root {
   --bg: #0c101a;
-  --glass: rgba(15, 19, 30, 0.78);
-  --glass-inner: rgba(8, 12, 20, 0.62);
-  --border: rgba(255, 255, 255, 0.16);
-  --border-soft: rgba(255, 255, 255, 0.08);
+  --glass-bg: linear-gradient(
+      145deg,
+      rgba(255, 255, 255, 0.16) 0%,
+      rgba(255, 255, 255, 0.05) 36%,
+      rgba(12, 18, 30, 0.24) 100%
+    ),
+    rgba(14, 20, 32, 0.34);
+  --glass-pill-bg: linear-gradient(
+      180deg,
+      rgba(255, 255, 255, 0.19) 0%,
+      rgba(255, 255, 255, 0.04) 55%,
+      rgba(12, 18, 30, 0.22) 100%
+    ),
+    rgba(14, 20, 32, 0.32);
+  --glass: var(--glass-bg);
+  --glass-inner: rgba(8, 12, 22, 0.24);
+  --glass-blur: blur(26px) saturate(190%) brightness(1.06);
+  --border: rgba(255, 255, 255, 0.28);
+  --border-soft: rgba(255, 255, 255, 0.14);
+  --glass-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.44),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.10),
+    inset 1px 0 0 rgba(255, 255, 255, 0.16),
+    0 18px 42px rgba(0, 0, 0, 0.28);
+  --glass-sheen-opacity: 1;
+  --glass-text-shadow: 0 1px 3px rgba(0, 0, 0, 0.38);
+  --bg-dim: 12;
   --text: #f8fafc;
   --muted: #cbd5e1;
   --dim: #94a3b8;
   --accent: #38bdf8;
-  --accent-bg: rgba(56, 189, 248, 0.18);
+  --accent-bg: rgba(56, 189, 248, 0.20);
   --red: #ef4444;
   --amber: #f59e0b;
   --green: #10b981;
   --slate: #64748b;
+}
+
+:root[data-glass="frosted"] {
+  --glass-bg: rgba(15, 20, 32, 0.52);
+  --glass-pill-bg: rgba(15, 20, 32, 0.50);
+  --glass: var(--glass-bg);
+  --glass-inner: rgba(8, 12, 22, 0.34);
+  --glass-blur: blur(34px) saturate(155%);
+  --border: rgba(255, 255, 255, 0.20);
+  --border-soft: rgba(255, 255, 255, 0.10);
+  --glass-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.20), 0 14px 34px rgba(0, 0, 0, 0.30);
+  --glass-sheen-opacity: 0;
+}
+
+:root[data-glass="dark"] {
+  --glass-bg: rgba(13, 18, 28, 0.76);
+  --glass-pill-bg: rgba(13, 18, 28, 0.74);
+  --glass: var(--glass-bg);
+  --glass-inner: rgba(8, 12, 20, 0.56);
+  --glass-blur: blur(20px) saturate(135%);
+  --border: rgba(255, 255, 255, 0.14);
+  --border-soft: rgba(255, 255, 255, 0.08);
+  --glass-shadow: 0 12px 30px rgba(0, 0, 0, 0.36);
+  --glass-sheen-opacity: 0;
 }
 
 * {
@@ -40,11 +86,6 @@ body {
   pointer-events: none;
   overflow: hidden;
   background: radial-gradient(circle at 80% 20%, #152236 0%, var(--bg) 70%);
-  transition: background 0.35s ease;
-}
-
-.bg-stage.mode-operator {
-  background: radial-gradient(circle at 72% 28%, rgba(56, 189, 248, 0.24) 0%, rgba(30, 41, 59, 0.6) 44%, #0b101b 82%);
 }
 
 .bg-wallpaper {
@@ -58,13 +99,6 @@ body {
   transition: opacity 0.55s ease;
 }
 
-.bg-wallpaper.mode-operator {
-  object-fit: contain;
-  object-position: center bottom;
-  filter: drop-shadow(0 16px 40px rgba(0, 0, 0, 0.55));
-  padding-top: 24px;
-}
-
 .bg-wallpaper.loaded {
   opacity: 1;
 }
@@ -74,9 +108,9 @@ body {
   inset: 0;
   background: linear-gradient(
     180deg,
-    rgba(8, 12, 20, calc(var(--bg-dim, 16) / 100 + 0.04)) 0%,
-    rgba(8, 12, 20, calc(var(--bg-dim, 16) / 100)) 50%,
-    rgba(8, 12, 20, calc(var(--bg-dim, 16) / 100 + 0.12)) 100%
+    rgba(8, 12, 20, calc(var(--bg-dim, 12) / 100 + 0.04)) 0%,
+    rgba(8, 12, 20, calc(var(--bg-dim, 12) / 100)) 50%,
+    rgba(8, 12, 20, calc(var(--bg-dim, 12) / 100 + 0.12)) 100%
   );
 }
 
@@ -122,16 +156,38 @@ body {
 }
 
 .pill-bar {
+  position: relative;
+  overflow: hidden;
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  background: var(--glass);
-  backdrop-filter: blur(22px) saturate(145%);
-  -webkit-backdrop-filter: blur(22px) saturate(145%);
+  background: var(--glass-pill-bg);
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
   border: 1px solid var(--border);
   border-radius: 999px;
   padding: 5px 12px 5px 7px;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.28);
+  box-shadow: var(--glass-shadow);
+  text-shadow: var(--glass-text-shadow);
+}
+
+.pill-bar::before {
+  content: "";
+  position: absolute;
+  left: 6%;
+  right: 6%;
+  top: 0;
+  height: 48%;
+  border-radius: 999px;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.24) 0%, rgba(255, 255, 255, 0) 100%);
+  opacity: var(--glass-sheen-opacity);
+  pointer-events: none;
+  z-index: 0;
+}
+
+.pill-bar > * {
+  position: relative;
+  z-index: 1;
 }
 
 .brand-icon {
@@ -236,15 +292,37 @@ body {
   }
 }
 
-/* --- Smoked Glass Cards (high contrast for sharp text) --- */
+/* --- Liquid Glass / Frosted Glass Cards --- */
 .glass-card {
-  background: var(--glass);
-  backdrop-filter: blur(22px) saturate(145%);
-  -webkit-backdrop-filter: blur(22px) saturate(145%);
+  position: relative;
+  overflow: hidden;
+  background: var(--glass-bg);
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
   border: 1px solid var(--border);
-  border-radius: 18px;
+  border-radius: 20px;
   padding: 16px;
-  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.34);
+  box-shadow: var(--glass-shadow);
+  text-shadow: var(--glass-text-shadow);
+}
+
+.glass-card::before {
+  content: "";
+  position: absolute;
+  left: 4%;
+  right: 4%;
+  top: 0;
+  height: 36%;
+  border-radius: 0 0 50% 50%;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.18) 0%, rgba(255, 255, 255, 0) 100%);
+  opacity: var(--glass-sheen-opacity);
+  pointer-events: none;
+  z-index: 0;
+}
+
+.glass-card > * {
+  position: relative;
+  z-index: 1;
 }
 
 .wallpaper-drawer .drawer-head {
@@ -378,59 +456,6 @@ body {
   text-overflow: ellipsis;
 }
 
-.wp-operator-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(128px, 1fr));
-  gap: 8px;
-  max-height: 260px;
-  overflow-y: auto;
-  padding-right: 4px;
-  scrollbar-width: thin;
-  scrollbar-color: rgba(255, 255, 255, 0.25) transparent;
-}
-
-.wp-op-card {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 6px 9px;
-  border-radius: 11px;
-  border: 1px solid var(--border);
-  background: var(--glass-inner);
-  color: var(--text);
-  cursor: pointer;
-  text-align: left;
-  transition: border-color 0.15s ease, background 0.15s ease;
-}
-
-.wp-op-card:hover {
-  border-color: rgba(56, 189, 248, 0.65);
-}
-
-.wp-op-card.active {
-  background: var(--accent-bg);
-  border-color: var(--accent);
-  color: #e0f2fe;
-}
-
-.wp-op-avatar {
-  width: 34px;
-  height: 34px;
-  border-radius: 8px;
-  object-fit: cover;
-  object-position: center 15%;
-  background: radial-gradient(circle, rgba(56, 189, 248, 0.22), rgba(15, 23, 42, 0.8));
-  flex-shrink: 0;
-}
-
-.wp-op-name {
-  font-size: 12px;
-  font-weight: 600;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
 .wp-custom-panel {
   padding: 4px 2px;
 }
@@ -451,11 +476,53 @@ body {
   font-size: 12.5px;
 }
 
+.wp-surface-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border-soft);
+}
+
+.glass-mode-group {
+  display: inline-flex;
+  gap: 4px;
+  padding: 3px;
+  border-radius: 999px;
+  background: var(--glass-inner);
+  border: 1px solid var(--border-soft);
+}
+
+.glass-mode-btn {
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--muted);
+  border-radius: 999px;
+  padding: 4px 11px;
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.glass-mode-btn:hover {
+  color: var(--text);
+}
+
+.glass-mode-btn.active {
+  background: var(--accent-bg);
+  border-color: rgba(56, 189, 248, 0.6);
+  color: #e0f2fe;
+}
+
 .wp-dim-row {
   display: flex;
   align-items: center;
   gap: 10px;
-  margin-top: 12px;
+  margin-top: 10px;
   padding-top: 10px;
   border-top: 1px solid var(--border-soft);
 }
@@ -469,12 +536,15 @@ body {
 /* --- Banners --- */
 .install-banner,
 .banner {
-  background: var(--glass);
-  backdrop-filter: blur(18px);
+  background: var(--glass-bg);
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
   border: 1px solid var(--border);
   border-radius: 14px;
   padding: 9px 13px;
   font-size: 12.5px;
+  box-shadow: var(--glass-shadow);
+  text-shadow: var(--glass-text-shadow);
 }
 
 .install-banner {
@@ -690,11 +760,14 @@ code {
 
 /* --- Demo & Character Switcher --- */
 .demo-bar {
-  background: rgba(15, 23, 42, 0.78);
-  backdrop-filter: blur(18px);
-  border: 1px dashed rgba(56, 189, 248, 0.5);
+  background: var(--glass-bg);
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
+  border: 1px dashed rgba(56, 189, 248, 0.58);
   border-radius: 16px;
   padding: 10px 13px;
+  box-shadow: var(--glass-shadow);
+  text-shadow: var(--glass-text-shadow);
 }
 
 .demo-bar-head {
@@ -743,10 +816,11 @@ code {
 .char-pill {
   flex: 1;
   min-width: 165px;
-  background: var(--glass);
-  backdrop-filter: blur(18px);
+  background: var(--glass-bg);
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
   border: 1px solid var(--border);
-  border-radius: 14px;
+  border-radius: 16px;
   padding: 9px 12px;
   color: var(--text);
   text-align: left;
@@ -755,11 +829,15 @@ code {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
+  box-shadow: var(--glass-shadow);
+  text-shadow: var(--glass-text-shadow);
+  transition: border-color 0.16s ease, box-shadow 0.16s ease;
 }
 
 .char-pill.active {
-  border-color: var(--accent);
-  background: rgba(15, 31, 52, 0.85);
+  border-color: rgba(56, 189, 248, 0.75);
+  background: linear-gradient(145deg, rgba(56, 189, 248, 0.22), rgba(14, 165, 233, 0.05) 55%),
+    var(--glass-bg);
 }
 
 .char-name {
@@ -792,18 +870,21 @@ code {
 
 /* --- Hero Status Card --- */
 .status-card.status-ACTIVE {
-  border-color: rgba(239, 68, 68, 0.65);
-  background: linear-gradient(155deg, rgba(127, 29, 29, 0.45), var(--glass) 52%);
+  border-color: rgba(248, 113, 113, 0.58);
+  background: radial-gradient(circle at 12% 10%, rgba(239, 68, 68, 0.24), transparent 58%),
+    var(--glass-bg);
 }
 
 .status-card.status-CAUTION {
-  border-color: rgba(245, 158, 11, 0.65);
-  background: linear-gradient(155deg, rgba(120, 53, 15, 0.42), var(--glass) 52%);
+  border-color: rgba(251, 191, 36, 0.58);
+  background: radial-gradient(circle at 12% 10%, rgba(245, 158, 11, 0.22), transparent 58%),
+    var(--glass-bg);
 }
 
 .status-card.status-IDLE {
-  border-color: rgba(16, 185, 129, 0.65);
-  background: linear-gradient(155deg, rgba(6, 78, 59, 0.42), var(--glass) 52%);
+  border-color: rgba(52, 211, 153, 0.58);
+  background: radial-gradient(circle at 12% 10%, rgba(16, 185, 129, 0.20), transparent 58%),
+    var(--glass-bg);
 }
 
 .status-header {
@@ -1078,8 +1159,9 @@ input.switch:checked::after {
 }
 
 .footer-pill {
-  background: var(--glass);
-  backdrop-filter: blur(18px);
+  background: var(--glass-pill-bg);
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
   border: 1px solid var(--border-soft);
   border-radius: 999px;
   padding: 6px 16px;
@@ -1090,6 +1172,8 @@ input.switch:checked::after {
   justify-content: center;
   gap: 6px;
   text-align: center;
+  box-shadow: var(--glass-shadow);
+  text-shadow: var(--glass-text-shadow);
 }
 
 .footer-pill a {

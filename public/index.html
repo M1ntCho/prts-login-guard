@@ -12,7 +12,7 @@
   <link rel="apple-touch-icon" href="/icons/icon-180.png" />
   <link rel="icon" type="image/png" href="/icons/icon-192.png" />
   <title>PRTS 顶号哨兵 · 明日方舟防顶号检测</title>
-  <link rel="stylesheet" href="/styles.css?v=7" />
+  <link rel="stylesheet" href="/styles.css?v=8" />
 </head>
 <body>
   <!-- Vivid Full-Bleed Wallpaper Stage -->
@@ -72,17 +72,12 @@
       </div>
 
       <div class="wp-tabs" role="tablist">
-        <button class="wp-tab active" data-wp-tab="cg" type="button">官方剧情 CG (12)</button>
-        <button class="wp-tab" data-wp-tab="operator" type="button">PRTS 干员立绘 (15)</button>
+        <button class="wp-tab active" data-wp-tab="cg" type="button">官方全屏 CG (26)</button>
         <button class="wp-tab" data-wp-tab="custom" type="button">自定义壁纸</button>
       </div>
 
       <div id="wpPanelCg" class="wp-panel">
         <div id="wallpaperGridCg" class="wp-thumb-grid"></div>
-      </div>
-
-      <div id="wpPanelOperator" class="wp-panel hidden">
-        <div id="wallpaperGridOperator" class="wp-operator-grid"></div>
       </div>
 
       <div id="wpPanelCustom" class="wp-panel wp-custom-panel hidden">
@@ -101,10 +96,19 @@
         </p>
       </div>
 
+      <div class="wp-surface-row">
+        <span class="small muted">界面材质</span>
+        <div class="glass-mode-group" role="group" aria-label="界面材质">
+          <button class="glass-mode-btn active" data-glass-style="liquid" type="button">液态玻璃</button>
+          <button class="glass-mode-btn" data-glass-style="frosted" type="button">柔雾毛玻璃</button>
+          <button class="glass-mode-btn" data-glass-style="dark" type="button">深邃磨砂</button>
+        </div>
+      </div>
+
       <div class="wp-dim-row">
         <span class="small muted">背景暗度遮罩</span>
-        <input id="wallpaperDimRange" type="range" min="0" max="65" step="1" value="16" />
-        <span id="wallpaperDimValue" class="tabular small">16%</span>
+        <input id="wallpaperDimRange" type="range" min="0" max="65" step="1" value="12" />
+        <span id="wallpaperDimValue" class="tabular small">12%</span>
       </div>
     </div>
 
@@ -299,6 +303,6 @@
     </footer>
   </div>
 
-  <script type="module" src="/app.js?v=7"></script>
+  <script type="module" src="/app.js?v=8"></script>
 </body>
 </html>
