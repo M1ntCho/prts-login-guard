@@ -331,6 +331,10 @@ async function pollAllCharacters({ forceRefreshBindings = false, manual = false 
   }
   isPolling = true;
   const refreshBtn = $("btnRefresh");
+  const lastPollEl = $("lastPollText");
+  if (lastPollEl && (appState.characters?.length || 0) > 0) {
+    lastPollEl.textContent = "同步中...";
+  }
   if (manual && refreshBtn) {
     refreshBtn.classList.add("spinning");
     refreshBtn.disabled = true;

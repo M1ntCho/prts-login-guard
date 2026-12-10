@@ -9,11 +9,13 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="罗德岛信标" />
   <link rel="manifest" href="/manifest.webmanifest" />
-  <link rel="apple-touch-icon" href="/icons/icon-180.png?v=9" />
-  <link rel="icon" type="image/svg+xml" href="/icons/logo.svg?v=9" />
-  <link rel="icon" type="image/png" href="/icons/icon-192.png?v=9" />
+  <link rel="apple-touch-icon" href="/icons/icon-180.png?v=12" />
+  <link rel="icon" type="image/svg+xml" href="/icons/logo.svg?v=12" />
+  <link rel="icon" type="image/png" href="/icons/icon-192.png?v=12" />
   <title>罗德岛信标 · ArkBeacon — 明日方舟账号实时监测</title>
-  <link rel="stylesheet" href="/styles.css?v=11" />
+  <link rel="preload" href="/styles.css?v=12" as="style" />
+  <link rel="preload" href="/app.bundle.js?v=12" as="script" crossorigin />
+  <link rel="stylesheet" href="/styles.css?v=12" />
 </head>
 <body>
   <!-- Vivid Full-Bleed Wallpaper Stage -->
@@ -26,7 +28,7 @@
     <!-- Slim Floating Topbar Pills -->
     <header class="topbar">
       <div class="pill-bar brand-pill">
-        <img src="/icons/logo.svg?v=9" alt="罗德岛信标" class="brand-icon" />
+        <img src="/icons/logo.svg?v=12" alt="罗德岛信标" class="brand-icon" />
         <div>
           <div class="brand-title-row">
             <span class="brand-title">罗德岛信标</span>
@@ -331,6 +333,6 @@
     </footer>
   </div>
 
-  <script type="module" src="/app.js?v=11"></script>
+  <script type="module" src="/app.bundle.js?v=12"></script>
 </body>
 </html>

@@ -1,22 +1,10 @@
-const CACHE_NAME = "arkbeacon-pwa-v11";
+const CACHE_NAME = "arkbeacon-pwa-v12";
 const APP_SHELL = [
   "/",
-  "/index.html",
-  "/styles.css",
-  "/app.js",
+  "/styles.css?v=12",
+  "/app.bundle.js?v=12",
+  "/icons/logo.svg?v=12",
   "/manifest.webmanifest",
-  "/icons/logo.svg",
-  "/icons/icon-180.png",
-  "/icons/icon-192.png",
-  "/icons/icon-512.png",
-  "/core/md5.js",
-  "/core/sha256.js",
-  "/core/detector.js",
-  "/core/demo-data.js",
-  "/core/qrcode.js",
-  "/core/skland-client.js",
-  "/core/wallpapers.js",
-  "/core/custom-wallpaper-store.js",
 ];
 
 self.addEventListener("install", (event) => {
@@ -41,19 +29,43 @@ self.addEventListener("activate", (event) => {
 
 self.addEventListener("fetch", (event) => {
   const url = new URL(event.request.url);
-  if (event.request.method !== "GET" || url.pathname.startsWith("/api/")) {
+  if (
+    event.request.method !== "GET" ||
+    url.origin !== self.location.origin ||
+    url.pathname.startsWith("/api/")
+  ) {
     return;
   }
 
+  // Stale-While-Revalidate: return cached shell immediately (<5ms) and refresh silently in background
   event.respondWith(
-    fetch(event.request)
-      .then((res) => {
-        if (res.ok && url.origin === self.location.origin) {
-          const clone = res.clone();
-          caches.open(CACHE_NAME).then((cache) => cache.put(event.request, clone));
-        }
-        return res;
-      })
-      .catch(() => caches.match(event.request)),
+    caches.open(CACHE_NAME).then(async (cache) => {
+      const cached = await cache.match(event.request);
+      const networkUpdate = fetch(event.request)
+        .then((res) => {
+          if (res && res.ok) {
+            cache.put(event.request, res.clone());
+          }
+          return res;
+        })
+        .catch(() => null);
+
+      if (cached) {
+        event.waitUntil(networkUpdate);
+        return cached;
+      }
+
+      const fresh = await networkUpdate;
+      if (fresh) {
+        return fresh;
+      }
+
+      if (event.request.mode === "navigate") {
+        const rootCached = await cache.match("/");
+        if (rootCached) return rootCached;
+      }
+
+      return Response.error();
+    }),
   );
 });

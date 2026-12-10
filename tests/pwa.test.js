@@ -1,6 +1,11 @@
 import assert from "node:assert/strict";
 import crypto from "node:crypto";
+import fs from "node:fs";
+import path from "node:path";
 import test from "node:test";
+import { fileURLToPath } from "node:url";
+
+import { BUNDLED_MODULES } from "../scripts/build-bundle.mjs";
 
 import { diffSnapshots, evaluateStatus, extractSnapshot } from "../public/core/detector.js";
 import { createDemoState } from "../public/core/demo-data.js";
@@ -283,4 +288,28 @@ test("wallpapers resolve 26 full-bleed CG presets, custom uploads, legacy fallba
     assert.notEqual(randId, "none");
     assert.ok(cgPresets.some((p) => p.id === randId));
   }
+});
+
+test("app.bundle.js bundles all core modules cleanly and index.html + sw.js match", () => {
+  const testDir = path.dirname(fileURLToPath(import.meta.url));
+  const rootDir = path.resolve(testDir, "..");
+  const bundlePath = path.join(rootDir, "public", "app.bundle.js");
+  const htmlPath = path.join(rootDir, "public", "index.html");
+  const swPath = path.join(rootDir, "public", "sw.js");
+
+  const bundleText = fs.readFileSync(bundlePath, "utf8");
+  assert.ok(bundleText.length > 50000);
+  assert.equal(/^import\s|^export\s/m.test(bundleText), false);
+
+  for (const modId of BUNDLED_MODULES) {
+    assert.ok(bundleText.includes(`${JSON.stringify(modId)}(__exports, __require)`), `Missing module ${modId}`);
+  }
+
+  const html = fs.readFileSync(htmlPath, "utf8");
+  assert.ok(html.includes('/app.bundle.js?v=12'));
+  assert.ok(html.includes('/styles.css?v=12'));
+
+  const swText = fs.readFileSync(swPath, "utf8");
+  assert.ok(swText.includes('"/app.bundle.js?v=12"'));
+  assert.ok(swText.includes('"/styles.css?v=12"'));
 });
