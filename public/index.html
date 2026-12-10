@@ -11,7 +11,7 @@
   <link rel="apple-touch-icon" href="/icons/icon-180.png" />
   <link rel="icon" type="image/png" href="/icons/icon-192.png" />
   <title>PRTS 顶号哨兵 · 全平台扫码版</title>
-  <link rel="stylesheet" href="/styles.css?v=2" />
+  <link rel="stylesheet" href="/styles.css?v=3" />
 </head>
 <body>
   <div class="shell">
@@ -161,6 +161,7 @@
           <label class="select-item">
             <span>前台自动检测频率</span>
             <select id="selPollInterval">
+              <option value="0.5">每 30 秒（极速）</option>
               <option value="1">每 1 分钟</option>
               <option value="2">每 2 分钟</option>
               <option value="3">每 3 分钟</option>
@@ -201,6 +202,6 @@
     </footer>
   </div>
 
-  <script type="module" src="/app.js?v=2"></script>
+  <script type="module" src="/app.js?v=3"></script>
 </body>
 </html>

@@ -14,9 +14,10 @@ import {
 
 const STORAGE_KEY = "PRTS_GUARD_PWA_STATE_V1";
 const MAX_EVENTS = 50;
+const BINDINGS_CACHE_TTL_SEC = 3600;
 
 const DEFAULT_SETTINGS = {
-  pollIntervalMin: 2,
+  pollIntervalMin: 1,
   activeWindowMin: 10,
   cautionWindowMin: 30,
   notifyOnIdle: false,
@@ -29,6 +30,7 @@ const DEFAULT_STATE = {
   settings: { ...DEFAULT_SETTINGS },
   demoMode: false,
   characters: [],
+  bindingsFetchedAt: 0,
   selectedUid: "",
   snapshotsByUid: {},
   lastObservedActivityByUid: {},
@@ -47,6 +49,7 @@ let pollTimerId = null;
 let qrTimerId = null;
 let activeScanId = "";
 let deferredInstallPrompt = null;
+let isPolling = false;
 
 function loadPersistedState() {
   try {
@@ -189,7 +192,7 @@ function startPollTimer() {
   stopPollTimer();
   const isConnected = Boolean(appState.demoMode || appState.auth?.cred);
   if (!isConnected) return;
-  const ms = Math.max(1, Number(appState.settings.pollIntervalMin) || 2) * 60 * 1000;
+  const ms = Math.max(0.5, Number(appState.settings.pollIntervalMin) || 1) * 60 * 1000;
   pollTimerId = setInterval(() => {
     if (document.visibilityState === "visible") {
       pollAllCharacters();
@@ -220,7 +223,7 @@ async function completeLoginWithAuthSession({ cred, signToken, hgToken }) {
   appState.demoMode = false;
   appState.lastError = "";
   savePersistedState();
-  await pollAllCharacters();
+  await pollAllCharacters({ forceRefreshBindings: true });
   startPollTimer();
 }
 
@@ -280,7 +283,7 @@ async function startQrLoginFlow() {
   }
 }
 
-async function pollAllCharacters() {
+async function pollAllCharacters({ forceRefreshBindings = false } = {}) {
   const nowSec = Math.floor(Date.now() / 1000);
   if (appState.demoMode) {
     refreshAllStatuses(nowSec);
@@ -288,30 +291,50 @@ async function pollAllCharacters() {
     appState.lastError = "";
     savePersistedState();
     render();
-    return;
+    return 0;
   }
 
   if (!appState.auth?.cred || !appState.auth?.signToken) {
     render();
-    return;
+    return 0;
   }
 
-  const prevStatus = appState.statusByUid?.[appState.selectedUid];
+  if (isPolling) {
+    return 0;
+  }
+  isPolling = true;
+  const refreshBtn = $("btnRefresh");
+  if (refreshBtn) {
+    refreshBtn.classList.add("spinning");
+    refreshBtn.disabled = true;
+  }
+
+  const startedAt = performance.now();
+  const prevStatusByUid = appState.statusByUid?.[appState.selectedUid];
 
   try {
-    const bindingRes = await fetchBindings(appState.apiBase, appState.auth);
-    if (bindingRes.updatedCred) appState.auth.cred = bindingRes.updatedCred;
-    if (bindingRes.updatedSignToken) appState.auth.signToken = bindingRes.updatedSignToken;
+    let characters = Array.isArray(appState.characters) ? appState.characters : [];
+    const needBindings =
+      forceRefreshBindings ||
+      characters.length === 0 ||
+      nowSec - (appState.bindingsFetchedAt || 0) >= BINDINGS_CACHE_TTL_SEC;
 
-    const characters = bindingRes.characters;
-    if (!characters.length) {
-      appState.characters = [];
-      appState.selectedUid = "";
-      appState.lastPollAt = nowSec;
-      appState.lastError = "森空岛账号下暂未绑定明日方舟角色（请先在森空岛绑定官服或B服）";
-      savePersistedState();
-      render();
-      return;
+    if (needBindings) {
+      const bindingRes = await fetchBindings(appState.apiBase, appState.auth);
+      if (bindingRes.updatedCred) appState.auth.cred = bindingRes.updatedCred;
+      if (bindingRes.updatedSignToken) appState.auth.signToken = bindingRes.updatedSignToken;
+
+      characters = bindingRes.characters;
+      appState.bindingsFetchedAt = nowSec;
+      if (!characters.length) {
+        appState.characters = [];
+        appState.selectedUid = "";
+        appState.lastPollAt = nowSec;
+        appState.lastError = "森空岛账号下暂未绑定明日方舟角色（请先在森空岛绑定官服或B服）";
+        savePersistedState();
+        render();
+        return 0;
+      }
     }
 
     const selectedUid = characters.some((c) => c.uid === appState.selectedUid)
@@ -321,9 +344,15 @@ async function pollAllCharacters() {
     appState.characters = characters;
     appState.selectedUid = selectedUid;
 
-    for (const ch of characters) {
+    const infoResults = await Promise.all(
+      characters.map(async (ch) => ({
+        ch,
+        infoRes: await fetchPlayerInfo(appState.apiBase, appState.auth, ch.uid),
+      })),
+    );
+
+    for (const { ch, infoRes } of infoResults) {
       const uid = ch.uid;
-      const infoRes = await fetchPlayerInfo(appState.apiBase, appState.auth, uid);
       if (infoRes.updatedCred) appState.auth.cred = infoRes.updatedCred;
       if (infoRes.updatedSignToken) appState.auth.signToken = infoRes.updatedSignToken;
 
@@ -380,11 +409,19 @@ async function pollAllCharacters() {
     appState.lastError = "";
     savePersistedState();
     render();
+    return Math.round(performance.now() - startedAt);
   } catch (err) {
     appState.lastPollAt = nowSec;
     appState.lastError = err?.message || "拉取森空岛数据失败";
     savePersistedState();
     render();
+    return 0;
+  } finally {
+    isPolling = false;
+    if (refreshBtn) {
+      refreshBtn.classList.remove("spinning");
+      refreshBtn.disabled = false;
+    }
   }
 }
 
@@ -660,8 +697,10 @@ function initEvents() {
   });
 
   $("btnRefresh").addEventListener("click", async () => {
-    showInfo("正在拉取最新数据...");
-    await pollAllCharacters();
+    const elapsedMs = await pollAllCharacters();
+    if (elapsedMs > 0 && !appState.lastError) {
+      showInfo(`已同步最新数据（${(elapsedMs / 1000).toFixed(1)}s）`);
+    }
   });
 
   $("btnLogout").addEventListener("click", () => {

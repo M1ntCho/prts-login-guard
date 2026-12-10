@@ -1,4 +1,4 @@
-const CACHE_NAME = "prts-sentinel-pwa-v2";
+const CACHE_NAME = "prts-sentinel-pwa-v3";
 const APP_SHELL = [
   "/",
   "/index.html",
