@@ -1,0 +1,77 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512" fill="none">
+  <defs>
+    <linearGradient id="bgGrad" x1="64" y1="32" x2="448" y2="480" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#11223a" />
+      <stop offset="55%" stop-color="#0b1627" />
+      <stop offset="100%" stop-color="#09101d" />
+    </linearGradient>
+    <radialGradient id="ambientGlow" cx="50%" cy="46%" r="54%">
+      <stop offset="0%" stop-color="#38bdf8" stop-opacity="0.28" />
+      <stop offset="58%" stop-color="#0ea5e9" stop-opacity="0.08" />
+      <stop offset="100%" stop-color="#09101d" stop-opacity="0" />
+    </radialGradient>
+    <linearGradient id="glassSheen" x1="256" y1="0" x2="256" y2="230" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#ffffff" stop-opacity="0.22" />
+      <stop offset="100%" stop-color="#ffffff" stop-opacity="0" />
+    </linearGradient>
+    <linearGradient id="diamondGrad" x1="140" y1="100" x2="372" y2="412" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#e0f2fe" />
+      <stop offset="50%" stop-color="#38bdf8" />
+      <stop offset="100%" stop-color="#0ea5e9" />
+    </linearGradient>
+    <radialGradient id="beaconBloom" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#7dd3fc" stop-opacity="0.9" />
+      <stop offset="45%" stop-color="#38bdf8" stop-opacity="0.38" />
+      <stop offset="100%" stop-color="#38bdf8" stop-opacity="0" />
+    </radialGradient>
+    <clipPath id="squircleClip">
+      <rect x="0" y="0" width="512" height="512" rx="116" />
+    </clipPath>
+  </defs>
+
+  <g clip-path="url(#squircleClip)">
+    <!-- Deep obsidian-navy backdrop -->
+    <rect x="0" y="0" width="512" height="512" rx="116" fill="url(#bgGrad)" />
+    <rect x="0" y="0" width="512" height="512" fill="url(#ambientGlow)" />
+
+    <!-- Curved top liquid-glass sheen -->
+    <ellipse cx="256" cy="48" rx="240" ry="150" fill="url(#glassSheen)" />
+
+    <!-- Outer liquid-glass rim -->
+    <rect x="6" y="6" width="500" height="500" rx="110" stroke="#bae6fd" stroke-opacity="0.28" stroke-width="4" />
+
+    <!-- Subtle concentric signal rings -->
+    <circle cx="256" cy="256" r="176" stroke="#38bdf8" stroke-opacity="0.14" stroke-width="2" stroke-dasharray="10 10" />
+    <circle cx="256" cy="256" r="148" stroke="#38bdf8" stroke-opacity="0.20" stroke-width="2.5" />
+
+    <!-- Four tactical crosshair ticks at N/E/S/W -->
+    <line x1="256" y1="54" x2="256" y2="86" stroke="#7dd3fc" stroke-opacity="0.72" stroke-width="5" stroke-linecap="round" />
+    <line x1="256" y1="426" x2="256" y2="458" stroke="#7dd3fc" stroke-opacity="0.72" stroke-width="5" stroke-linecap="round" />
+    <line x1="54" y1="256" x2="86" y2="256" stroke="#7dd3fc" stroke-opacity="0.72" stroke-width="5" stroke-linecap="round" />
+    <line x1="426" y1="256" x2="458" y2="256" stroke="#7dd3fc" stroke-opacity="0.72" stroke-width="5" stroke-linecap="round" />
+
+    <!-- Outer Originium diamond contour -->
+    <polygon
+      points="256,96 382,256 256,416 130,256"
+      stroke="url(#diamondGrad)"
+      stroke-width="14"
+      stroke-linejoin="round"
+      fill="#38bdf8"
+      fill-opacity="0.06"
+    />
+
+    <!-- Inner geometric facet diamond -->
+    <polygon
+      points="256,144 342,256 256,368 170,256"
+      stroke="#bae6fd"
+      stroke-opacity="0.58"
+      stroke-width="5"
+      stroke-linejoin="round"
+    />
+
+    <!-- Luminous central beacon pulse orb -->
+    <circle cx="256" cy="256" r="64" fill="url(#beaconBloom)" />
+    <circle cx="256" cy="256" r="24" fill="#38bdf8" />
+    <circle cx="256" cy="256" r="12" fill="#ffffff" />
+  </g>
+</svg>

@@ -4,15 +4,16 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta name="referrer" content="no-referrer" />
-  <meta name="theme-color" content="#0d111a" />
+  <meta id="metaThemeColor" name="theme-color" content="#0b111c" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <meta name="apple-mobile-web-app-title" content="PRTS哨兵" />
+  <meta name="apple-mobile-web-app-title" content="罗德岛信标" />
   <link rel="manifest" href="/manifest.webmanifest" />
-  <link rel="apple-touch-icon" href="/icons/icon-180.png" />
-  <link rel="icon" type="image/png" href="/icons/icon-192.png" />
-  <title>PRTS 顶号哨兵 · 明日方舟防顶号检测</title>
-  <link rel="stylesheet" href="/styles.css?v=8" />
+  <link rel="apple-touch-icon" href="/icons/icon-180.png?v=9" />
+  <link rel="icon" type="image/svg+xml" href="/icons/logo.svg?v=9" />
+  <link rel="icon" type="image/png" href="/icons/icon-192.png?v=9" />
+  <title>罗德岛信标 · ArkBeacon — 明日方舟账号实时监测</title>
+  <link rel="stylesheet" href="/styles.css?v=9" />
 </head>
 <body>
   <!-- Vivid Full-Bleed Wallpaper Stage -->
@@ -25,15 +26,34 @@
     <!-- Slim Floating Topbar Pills -->
     <header class="topbar">
       <div class="pill-bar brand-pill">
-        <img src="/icons/icon-192.png" alt="PRTS" class="brand-icon" />
+        <img src="/icons/logo.svg?v=9" alt="罗德岛信标" class="brand-icon" />
         <div>
-          <div class="brand-title">PRTS 顶号哨兵</div>
-          <div class="brand-sub">森空岛实时监测 · 官服 / B服</div>
+          <div class="brand-title-row">
+            <span class="brand-title">罗德岛信标</span>
+            <span class="brand-en">ArkBeacon</span>
+          </div>
+          <div class="brand-sub">官服 / B服 · 实时防顶号监测</div>
         </div>
       </div>
 
       <div class="pill-bar tools-pill">
         <button id="btnInstallPwa" class="tool-chip hidden" type="button">安装桌面</button>
+        <button id="btnThemeToggle" class="tool-btn" type="button" title="切换白天 / 黑夜界面">
+          <svg id="iconSun" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="4"></circle>
+            <line x1="12" y1="2" x2="12" y2="5"></line>
+            <line x1="12" y1="19" x2="12" y2="22"></line>
+            <line x1="4.93" y1="4.93" x2="7.05" y2="7.05"></line>
+            <line x1="16.95" y1="16.95" x2="19.07" y2="19.07"></line>
+            <line x1="2" y1="12" x2="5" y2="12"></line>
+            <line x1="19" y1="12" x2="22" y2="12"></line>
+            <line x1="4.93" y1="19.07" x2="7.05" y2="16.95"></line>
+            <line x1="16.95" y1="7.05" x2="19.07" y2="4.93"></line>
+          </svg>
+          <svg id="iconMoon" class="hidden" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
+          </svg>
+        </button>
         <button id="btnWallpaper" class="tool-pill-btn" type="button" title="切换壁纸">
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <rect x="3" y="3" width="18" height="18" rx="3"></rect>
@@ -96,12 +116,20 @@
         </p>
       </div>
 
+      <div class="wp-theme-row">
+        <span class="small muted">界面主题</span>
+        <div class="glass-mode-group" role="group" aria-label="界面主题">
+          <button class="theme-mode-btn" data-theme-mode="light" type="button">白天</button>
+          <button class="theme-mode-btn active" data-theme-mode="dark" type="button">黑夜</button>
+        </div>
+      </div>
+
       <div class="wp-surface-row">
         <span class="small muted">界面材质</span>
         <div class="glass-mode-group" role="group" aria-label="界面材质">
           <button class="glass-mode-btn active" data-glass-style="liquid" type="button">液态玻璃</button>
           <button class="glass-mode-btn" data-glass-style="frosted" type="button">柔雾毛玻璃</button>
-          <button class="glass-mode-btn" data-glass-style="dark" type="button">深邃磨砂</button>
+          <button class="glass-mode-btn" data-glass-style="dark" type="button">高对比</button>
         </div>
       </div>
 
@@ -139,7 +167,7 @@
 
         <div class="btn-row">
           <button id="btnRefreshQr" class="btn btn-secondary" type="button">刷新二维码</button>
-          <a id="btnOpenSklandApp" class="btn btn-primary" href="#" rel="noopener">拉起森空岛 App</a>
+          <button id="btnSaveQr" class="btn btn-primary" type="button">保存二维码图片</button>
         </div>
       </section>
 
@@ -147,7 +175,7 @@
         <section class="glass-card">
           <div class="card-title">单手机快速扫码指南</div>
           <p class="muted small" style="margin: 6px 0 12px;">
-            截图保存左侧/上方二维码 → 打开「森空岛 App」右上角扫一扫 → 选相册截图确认登录，切回本页即自动进入。
+            点击「保存二维码图片」或截图保存 → 打开「森空岛 App」右上角扫一扫 → 选相册图片确认登录，切回本页即自动进入。
           </p>
           <button id="btnEnterDemo" class="btn btn-ghost full-width" type="button">
             先体验演示模式（含官服 / B服模拟）
@@ -303,6 +331,6 @@
     </footer>
   </div>
 
-  <script type="module" src="/app.js?v=8"></script>
+  <script type="module" src="/app.js?v=9"></script>
 </body>
 </html>

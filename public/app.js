@@ -1,6 +1,6 @@
 import { applyDemoSimulation, createDemoState } from "/core/demo-data.js";
-import { diffSnapshots, evaluateStatus, extractSnapshot } from "/core/detector.js?v=8";
-import { renderQrSvg } from "/core/qrcode.js";
+import { diffSnapshots, evaluateStatus, extractSnapshot } from "/core/detector.js?v=9";
+import { encodeQrMatrix, renderQrSvg } from "/core/qrcode.js";
 import {
   checkScanStatus,
   createScanLoginSession,
@@ -10,23 +10,24 @@ import {
   loginWithHgToken,
   parseManualAuthInput,
   refreshSignToken,
-} from "/core/skland-client.js?v=8";
+} from "/core/skland-client.js?v=9";
 import {
   WALLPAPER_PRESETS,
   pickRandomWallpaperId,
   resolveWallpaperSpec,
-} from "/core/wallpapers.js?v=8";
+} from "/core/wallpapers.js?v=9";
 import {
   clearCustomWallpaperBlob,
   loadCustomWallpaperRecord,
   prepareWallpaperBlob,
   saveCustomWallpaperBlob,
-} from "/core/custom-wallpaper-store.js?v=8";
+} from "/core/custom-wallpaper-store.js?v=9";
 
 const STORAGE_KEY = "PRTS_GUARD_PWA_STATE_V1";
 const MAX_EVENTS = 50;
 const BINDINGS_CACHE_TTL_SEC = 3600;
 const VALID_GLASS_STYLES = new Set(["liquid", "frosted", "dark"]);
+const VALID_THEMES = new Set(["light", "dark"]);
 
 const DEFAULT_SETTINGS = {
   pollIntervalMin: 1,
@@ -37,6 +38,7 @@ const DEFAULT_SETTINGS = {
   wallpaper: "return",
   wallpaperDim: 12,
   glassStyle: "liquid",
+  theme: "dark",
   customWallpaperUrl: "",
   customWallpaperName: "",
   customWallpaperSource: "",
@@ -66,6 +68,7 @@ let appState = loadPersistedState();
 let pollTimerId = null;
 let qrTimerId = null;
 let activeScanId = "";
+let activeScanUrl = "";
 let deferredInstallPrompt = null;
 let isPolling = false;
 let activeArtKey = "";
@@ -253,20 +256,19 @@ async function completeLoginWithAuthSession({ cred, signToken, hgToken }) {
 
 async function startQrLoginFlow() {
   stopQrPolling();
+  activeScanUrl = "";
   const qrBox = $("qrBox");
   const badge = $("qrStatusBadge");
-  const appLink = $("btnOpenSklandApp");
 
   qrBox.innerHTML = '<div class="qr-loading">正在生成官方二维码...</div>';
   badge.className = "qr-status waiting";
   badge.textContent = "正在连接森空岛...";
-  appLink.href = "#";
 
   try {
     const session = await createScanLoginSession(appState.apiBase);
     activeScanId = session.scanId;
+    activeScanUrl = session.scanUrl;
     qrBox.innerHTML = renderQrSvg(session.scanUrl, { margin: 3, moduleSize: 5 });
-    appLink.href = session.scanUrl;
     badge.className = "qr-status waiting";
     badge.textContent = `请使用 ${session.appName} App 扫码登录`;
 
@@ -449,6 +451,91 @@ async function pollAllCharacters({ forceRefreshBindings = false, manual = false 
   }
 }
 
+function downloadQrPng() {
+  if (!activeScanUrl) {
+    showError("二维码尚未生成完成，请稍候或点击刷新二维码");
+    return;
+  }
+  try {
+    const { size, modules } = encodeQrMatrix(activeScanUrl);
+    const width = 520;
+    const height = 564;
+    const marginModules = 4;
+    const drawArea = 440;
+    const modulePx = Math.floor(drawArea / (size + marginModules * 2));
+    const qrSpan = modulePx * size;
+    const offsetX = Math.floor((width - qrSpan) / 2);
+    const offsetY = Math.floor((width - qrSpan) / 2);
+
+    const canvas = document.createElement("canvas");
+    canvas.width = width;
+    canvas.height = height;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) {
+      throw new Error("当前浏览器不支持生成二维码图片");
+    }
+
+    ctx.fillStyle = "#ffffff";
+    ctx.fillRect(0, 0, width, height);
+
+    ctx.fillStyle = "#0b111c";
+    for (let r = 0; r < size; r += 1) {
+      for (let c = 0; c < size; c += 1) {
+        if (modules[r][c]) {
+          ctx.fillRect(offsetX + c * modulePx, offsetY + r * modulePx, modulePx, modulePx);
+        }
+      }
+    }
+
+    ctx.fillStyle = "#334155";
+    ctx.font = "600 20px -apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText("罗德岛信标 · 森空岛扫一扫", width / 2, width + 18);
+
+    const triggerDownload = (href, revokeAfter = false) => {
+      const a = document.createElement("a");
+      a.href = href;
+      a.download = "arkbeacon-skland-qr.png";
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      if (revokeAfter) {
+        setTimeout(() => URL.revokeObjectURL(href), 2000);
+      }
+      showInfo("二维码已保存！请打开森空岛 App → 扫一扫 → 相册选图确认登录");
+    };
+
+    if (typeof canvas.toBlob === "function") {
+      canvas.toBlob((blob) => {
+        if (blob) {
+          triggerDownload(URL.createObjectURL(blob), true);
+        } else {
+          triggerDownload(canvas.toDataURL("image/png"), false);
+        }
+      }, "image/png");
+    } else {
+      triggerDownload(canvas.toDataURL("image/png"), false);
+    }
+  } catch (err) {
+    showError(err?.message || "保存二维码图片失败，请直接截图保存");
+  }
+}
+
+function applyTheme() {
+  const raw = appState.settings.theme || "dark";
+  const theme = VALID_THEMES.has(raw) ? raw : "dark";
+  document.documentElement.dataset.theme = theme;
+  const metaTheme = $("metaThemeColor");
+  if (metaTheme) {
+    metaTheme.content = theme === "light" ? "#eef2f7" : "#0b111c";
+  }
+  $("iconSun")?.classList.toggle("hidden", theme === "light");
+  $("iconMoon")?.classList.toggle("hidden", theme === "dark");
+  document.querySelectorAll("[data-theme-mode]").forEach((btn) => {
+    btn.classList.toggle("active", btn.dataset.themeMode === theme);
+  });
+}
+
 function applyWallpaperDim() {
   const rawDim = Number(appState.settings.wallpaperDim);
   const dim = Number.isFinite(rawDim) ? Math.min(65, Math.max(0, Math.round(rawDim))) : 12;
@@ -475,6 +562,7 @@ function getEffectiveCustomUrl() {
 }
 
 function syncWallpaperBackdrop() {
+  applyTheme();
   applyGlassStyle();
   applyWallpaperDim();
   const img = $("bgArtImg");
@@ -831,6 +919,27 @@ function initEvents() {
     });
   });
 
+  $("btnThemeToggle")?.addEventListener("click", () => {
+    const curr = appState.settings.theme === "light" ? "light" : "dark";
+    appState.settings.theme = curr === "light" ? "dark" : "light";
+    savePersistedState();
+    applyTheme();
+  });
+
+  document.querySelectorAll("[data-theme-mode]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const theme = btn.dataset.themeMode;
+      if (!VALID_THEMES.has(theme)) return;
+      appState.settings.theme = theme;
+      savePersistedState();
+      applyTheme();
+    });
+  });
+
+  $("btnSaveQr")?.addEventListener("click", () => {
+    downloadQrPng();
+  });
+
   document.querySelectorAll("[data-glass-style]").forEach((btn) => {
     btn.addEventListener("click", () => {
       const style = btn.dataset.glassStyle;
@@ -1039,6 +1148,7 @@ function initEvents() {
       wallpaper: appState.settings.wallpaper,
       wallpaperDim: appState.settings.wallpaperDim,
       glassStyle: appState.settings.glassStyle,
+      theme: appState.settings.theme,
       customWallpaperUrl: appState.settings.customWallpaperUrl,
       customWallpaperName: appState.settings.customWallpaperName,
       customWallpaperSource: appState.settings.customWallpaperSource,

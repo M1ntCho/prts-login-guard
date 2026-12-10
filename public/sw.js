@@ -1,10 +1,11 @@
-const CACHE_NAME = "prts-sentinel-pwa-v8";
+const CACHE_NAME = "arkbeacon-pwa-v9";
 const APP_SHELL = [
   "/",
   "/index.html",
   "/styles.css",
   "/app.js",
   "/manifest.webmanifest",
+  "/icons/logo.svg",
   "/icons/icon-180.png",
   "/icons/icon-192.png",
   "/icons/icon-512.png",

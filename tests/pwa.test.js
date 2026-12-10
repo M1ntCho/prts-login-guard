@@ -161,7 +161,8 @@ test("server.mjs serves PWA shell and proxies Hypergryph QR login endpoints", as
     const indexRes = await fetch(`${baseUrl}/`);
     assert.equal(indexRes.status, 200);
     const html = await indexRes.text();
-    assert.ok(html.includes("PRTS 顶号哨兵"));
+    assert.ok(html.includes("罗德岛信标"));
+    assert.ok(html.includes("ArkBeacon"));
 
     const manifestRes = await fetch(`${baseUrl}/manifest.webmanifest`);
     assert.equal(manifestRes.status, 200);

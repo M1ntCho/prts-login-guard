@@ -1,15 +1,21 @@
 {
-  "name": "PRTS 顶号哨兵 - 明日方舟防顶号检测器",
-  "short_name": "PRTS哨兵",
-  "description": "支持森空岛扫码登录的全平台明日方舟防顶号检测 PWA（支持官服 / B服）",
+  "name": "罗德岛信标 · ArkBeacon",
+  "short_name": "罗德岛信标",
+  "description": "支持森空岛扫码登录的全平台明日方舟实时监测与防顶号 PWA（官服 / B服）",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
-  "orientation": "portrait-primary",
-  "background_color": "#0b111a",
-  "theme_color": "#0b111a",
+  "orientation": "any",
+  "background_color": "#0b111c",
+  "theme_color": "#0b111c",
   "lang": "zh-CN",
   "icons": [
+    {
+      "src": "/icons/logo.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    },
     {
       "src": "/icons/icon-192.png",
       "sizes": "192x192",
