@@ -1289,7 +1289,15 @@ input.switch:checked::after {
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
   font-size: 12px;
   color: var(--accent);
+  min-width: 48px;
+  white-space: nowrap;
   flex-shrink: 0;
+}
+
+.timeline-time.uncertain {
+  color: var(--muted);
+  font-family: inherit;
+  font-size: 11px;
 }
 
 .timeline-title {

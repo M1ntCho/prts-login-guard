@@ -260,6 +260,7 @@ function hmacSha256HexPure(secret, message) {
  */
 
 const AP_RECOVERY_SECONDS = 360; // 1 sanity per 6 minutes
+const OFFLINE_GAP_THRESHOLD_SEC = 10 * 60; // 10 minutes
 
 function normalizeUnixSeconds(ts) {
   const num = Number(ts);
@@ -490,6 +491,21 @@ function diffSnapshots(prev, curr) {
   if (!prev || !curr) return [];
   const events = [];
   const detectedAtSec = curr.fetchedAtSec || Math.floor(Date.now() / 1000);
+  const pollGapSec =
+    prev.fetchedAtSec > 0 && detectedAtSec > prev.fetchedAtSec
+      ? detectedAtSec - prev.fetchedAtSec
+      : 0;
+  const isCatchUpGap = pollGapSec > OFFLINE_GAP_THRESHOLD_SEC;
+
+  function pickEventTime(serverTs = 0) {
+    if (serverTs > 0 && serverTs <= detectedAtSec + 300) {
+      return { detectedAtSec: serverTs, timeUncertain: false, isCatchUp: isCatchUpGap };
+    }
+    if (!isCatchUpGap) {
+      return { detectedAtSec, timeUncertain: false, isCatchUp: false };
+    }
+    return { detectedAtSec: 0, timeUncertain: true, isCatchUp: true };
+  }
 
   // 1. Last online timestamp advanced
   if (curr.lastOnlineTs > prev.lastOnlineTs && curr.lastOnlineTs > 0) {
@@ -498,13 +514,20 @@ function diffSnapshots(prev, curr) {
       title: "最后登录时间更新",
       detail: "检测到账号在线同步时间戳前移",
       confidence: "high",
-      detectedAtSec: Math.max(curr.lastOnlineTs, detectedAtSec),
+      ...pickEventTime(curr.lastOnlineTs),
     });
   }
 
   // 2. Sanity (AP) spent or refilled (ignoring natural +1 per 360s recovery)
   const prevAp = prev.ap;
   const currAp = curr.ap;
+  const apServerTs =
+    prevAp &&
+    currAp &&
+    currAp.lastApAddTime > 0 &&
+    currAp.lastApAddTime !== prevAp.lastApAddTime
+      ? currAp.lastApAddTime
+      : 0;
   if (prevAp && currAp) {
     const dt = Math.max(
       0,
@@ -537,7 +560,7 @@ function diffSnapshots(prev, curr) {
             : `理智消耗（当前 ${currAp.current}）`,
         detail: spent >= 1 ? `约消耗 ${spent} 理智（疑似正在打关或扫荡）` : "理智回满时间延后（疑似消耗理智）",
         confidence: "high",
-        detectedAtSec,
+        ...pickEventTime(apServerTs),
       });
     } else if (apDeltaFromExpected >= 3 || (recoveryShiftedEarlier && currAp.current > prevAp.current)) {
       const gained = Math.max(1, currAp.current - expectedAp);
@@ -546,7 +569,7 @@ function diffSnapshots(prev, curr) {
         title: `理智异常增加 ${expectedAp} → ${currAp.current}`,
         detail: `超出自然恢复约 +${gained}（疑似使用理智药 / 碎石 / 升级）`,
         confidence: "high",
-        detectedAtSec,
+        ...pickEventTime(apServerTs),
       });
     }
   }
@@ -558,7 +581,7 @@ function diffSnapshots(prev, curr) {
       title: "日常活跃度上升",
       detail: `日常进度 ${prev.routine.dailyCurrent} → ${curr.routine.dailyCurrent}`,
       confidence: "high",
-      detectedAtSec,
+      ...pickEventTime(0),
     });
   }
   if (curr.routine.weeklyCurrent > prev.routine.weeklyCurrent) {
@@ -567,7 +590,7 @@ function diffSnapshots(prev, curr) {
       title: "周常活跃度上升",
       detail: `周常进度 ${prev.routine.weeklyCurrent} → ${curr.routine.weeklyCurrent}`,
       confidence: "high",
-      detectedAtSec,
+      ...pickEventTime(0),
     });
   }
 
@@ -578,7 +601,7 @@ function diffSnapshots(prev, curr) {
       title: "主线关卡进度推进",
       detail: `${prev.mainStageProgress || "无"} → ${curr.mainStageProgress}`,
       confidence: "high",
-      detectedAtSec,
+      ...pickEventTime(0),
     });
   } else if (curr.level > prev.level || curr.exp > prev.exp) {
     events.push({
@@ -589,7 +612,7 @@ function diffSnapshots(prev, curr) {
           ? `博士等级 Lv.${prev.level} → Lv.${curr.level}`
           : `博士经验 +${curr.exp - prev.exp}（结算了消耗理智的关卡）`,
       confidence: "high",
-      detectedAtSec,
+      ...pickEventTime(0),
     });
   }
 
@@ -600,7 +623,7 @@ function diffSnapshots(prev, curr) {
       title: "剿灭作战进度更新",
       detail: `本周合成玉 ${prev.campaign.rewardCurrent} → ${curr.campaign.rewardCurrent}`,
       confidence: "high",
-      detectedAtSec,
+      ...pickEventTime(0),
     });
   }
 
@@ -613,12 +636,18 @@ function diffSnapshots(prev, curr) {
       title: "保全派驻进度更新",
       detail: "检测到保全派驻奖励进度增加",
       confidence: "high",
-      detectedAtSec,
+      ...pickEventTime(0),
     });
   }
 
   // 6. Building / Base human actions
   if (prev.building && curr.building) {
+    const buildingServerTs =
+      curr.building?.labor?.lastUpdateTime > 0 &&
+      curr.building.labor.lastUpdateTime !== (prev.building?.labor?.lastUpdateTime || 0)
+        ? curr.building.labor.lastUpdateTime
+        : 0;
+
     const rosterChanged =
       (Array.isArray(prev.building.control) && !jsonEqual(prev.building.control, curr.building.control)) ||
       (Array.isArray(prev.building.powers) && !jsonEqual(prev.building.powers, curr.building.powers)) ||
@@ -642,7 +671,7 @@ function diffSnapshots(prev, curr) {
         title: "基建排班调整",
         detail: "检测到控制中枢/发电站/贸易/制造/宿舍/训练室等干员入驻变动",
         confidence: "high",
-        detectedAtSec,
+        ...pickEventTime(buildingServerTs),
       });
     }
 
@@ -659,7 +688,7 @@ function diffSnapshots(prev, curr) {
         title: "基建产线配方变更",
         detail: "检测到制造站生产配方切换",
         confidence: "high",
-        detectedAtSec,
+        ...pickEventTime(buildingServerTs),
       });
     }
 
@@ -674,7 +703,7 @@ function diffSnapshots(prev, curr) {
         title: "基建收取产物或交付订单",
         detail: "检测到制造站成品或贸易站订单被收取",
         confidence: "high",
-        detectedAtSec,
+        ...pickEventTime(buildingServerTs),
       });
     }
 
@@ -688,7 +717,7 @@ function diffSnapshots(prev, curr) {
         title: "公招刷新标签",
         detail: `公开招募刷新次数 ${prev.building.hire.refreshCount} → ${curr.building.hire.refreshCount}`,
         confidence: "high",
-        detectedAtSec,
+        ...pickEventTime(0),
       });
     }
 
@@ -704,7 +733,7 @@ function diffSnapshots(prev, curr) {
         title: "会客室线索变动",
         detail: "检测到线索板/线索交流状态发生变化",
         confidence: "medium",
-        detectedAtSec,
+        ...pickEventTime(buildingServerTs),
       });
     }
 
@@ -721,7 +750,7 @@ function diffSnapshots(prev, curr) {
         title: "基建使用无人机加速",
         detail: `无人机减少 ${used} 点`,
         confidence: "high",
-        detectedAtSec,
+        ...pickEventTime(buildingServerTs),
       });
     }
 
@@ -735,7 +764,7 @@ function diffSnapshots(prev, curr) {
         title: "基建状态同步更新",
         detail: "检测到森空岛基建时间戳前移",
         confidence: "medium",
-        detectedAtSec,
+        ...pickEventTime(buildingServerTs),
       });
     }
   }
@@ -759,12 +788,17 @@ function diffSnapshots(prev, curr) {
       // Note: Do NOT trigger when p.state===2 -> c.state===3 merely because finishTs elapsed!
     }
     if (recruitAction) {
+      const recruitServerTs =
+        curr.latestRecruitStartTs > 0 &&
+        curr.latestRecruitStartTs !== (prev.latestRecruitStartTs || 0)
+          ? curr.latestRecruitStartTs
+          : 0;
       events.push({
         type: "recruit_action",
         title: "公开招募操作",
         detail: "检测到开启或收取了公开招募位",
         confidence: "high",
-        detectedAtSec,
+        ...pickEventTime(recruitServerTs),
       });
     }
   }
@@ -780,7 +814,7 @@ function diffSnapshots(prev, curr) {
       title: "更换看板助理 / 时装",
       detail: "检测到游戏内助理干员或立绘时装变动",
       confidence: "high",
-      detectedAtSec,
+      ...pickEventTime(0),
     });
   }
 
@@ -795,7 +829,7 @@ function diffSnapshots(prev, curr) {
       title: "集成战略进度更新",
       detail: "检测到肉鸽收藏品、源石锭或结算记录变化",
       confidence: "high",
-      detectedAtSec,
+      ...pickEventTime(0),
     });
   }
 
@@ -934,6 +968,7 @@ function evaluateStatus({
   };
 }
 
+  __exports.OFFLINE_GAP_THRESHOLD_SEC = OFFLINE_GAP_THRESHOLD_SEC;
   __exports.normalizeUnixSeconds = normalizeUnixSeconds;
   __exports.extractSnapshot = extractSnapshot;
   __exports.estimateCurrentAp = estimateCurrentAp;
@@ -2541,7 +2576,12 @@ async function prepareWallpaperBlob(file, { maxEdge = 2048, quality = 0.88 } = {
   },
   "app.js"(__exports, __require) {
 const { applyDemoSimulation, createDemoState } = __require("core/demo-data.js");
-const { diffSnapshots, evaluateStatus, extractSnapshot } = __require("core/detector.js");
+const {
+  OFFLINE_GAP_THRESHOLD_SEC,
+  diffSnapshots,
+  evaluateStatus,
+  extractSnapshot,
+} = __require("core/detector.js");
 const { encodeQrMatrix, renderQrSvg } = __require("core/qrcode.js");
 const {
   checkScanStatus,
@@ -2566,6 +2606,7 @@ const {
 } = __require("core/custom-wallpaper-store.js");
 
 const STORAGE_KEY = "PRTS_GUARD_PWA_STATE_V1";
+const STATE_SCHEMA_VERSION = 2;
 const MAX_EVENTS = 50;
 const BINDINGS_CACHE_TTL_SEC = 3600;
 const VALID_GLASS_STYLES = new Set(["liquid", "frosted", "dark"]);
@@ -2587,6 +2628,7 @@ const DEFAULT_SETTINGS = {
 };
 
 const DEFAULT_STATE = {
+  stateSchemaVersion: STATE_SCHEMA_VERSION,
   apiBase: "",
   auth: null,
   settings: { ...DEFAULT_SETTINGS },
@@ -2627,7 +2669,7 @@ function loadPersistedState() {
     const raw = window.localStorage.getItem(STORAGE_KEY);
     if (!raw) return structuredClone(DEFAULT_STATE);
     const parsed = JSON.parse(raw);
-    return {
+    const baseState = {
       ...DEFAULT_STATE,
       ...parsed,
       settings: {
@@ -2635,6 +2677,18 @@ function loadPersistedState() {
         ...(parsed.settings || {}),
       },
     };
+    if (Number(parsed.stateSchemaVersion || 1) < STATE_SCHEMA_VERSION) {
+      return {
+        ...baseState,
+        stateSchemaVersion: STATE_SCHEMA_VERSION,
+        lastObservedActivityByUid: {},
+        monitoredSinceByUid: {},
+        sampleCountByUid: {},
+        eventsByUid: {},
+        statusByUid: {},
+      };
+    }
+    return baseState;
   } catch {
     return structuredClone(DEFAULT_STATE);
   }
@@ -2968,24 +3022,34 @@ async function pollAllCharacters({ forceRefreshBindings = false, manual = false 
 
       const prevSnap = appState.snapshotsByUid[uid] || null;
       const currSnap = extractSnapshot(infoRes.data, nowSec);
+      const isCatchUpGap = Boolean(
+        prevSnap &&
+          prevSnap.fetchedAtSec > 0 &&
+          nowSec - prevSnap.fetchedAtSec > OFFLINE_GAP_THRESHOLD_SEC,
+      );
       const newEvents = diffSnapshots(prevSnap, currSnap);
 
       appState.snapshotsByUid[uid] = currSnap;
-      if (!appState.monitoredSinceByUid[uid]) {
+      if (isCatchUpGap || !appState.monitoredSinceByUid[uid]) {
         appState.monitoredSinceByUid[uid] = nowSec;
+        appState.sampleCountByUid[uid] = 1;
+      } else {
+        appState.sampleCountByUid[uid] = (appState.sampleCountByUid[uid] || 0) + 1;
       }
-      appState.sampleCountByUid[uid] = (appState.sampleCountByUid[uid] || 0) + 1;
 
       const existing = Array.isArray(appState.eventsByUid[uid]) ? appState.eventsByUid[uid] : [];
       if (newEvents.length > 0) {
         appState.eventsByUid[uid] = [...newEvents, ...existing].slice(0, MAX_EVENTS);
-        const latestTs = Math.max(...newEvents.map((e) => e.detectedAtSec || nowSec));
+        const exactEventTsList = newEvents
+          .filter((e) => !e.timeUncertain && e.detectedAtSec > 0)
+          .map((e) => e.detectedAtSec);
+        const latestExactTs = exactEventTsList.length > 0 ? Math.max(...exactEventTsList) : 0;
         appState.lastObservedActivityByUid[uid] = Math.max(
           appState.lastObservedActivityByUid[uid] || 0,
           currSnap.lastOnlineTs || 0,
-          latestTs,
+          latestExactTs,
         );
-        if (uid === selectedUid && appState.settings.notifyOnActivity && prevSnap) {
+        if (!isCatchUpGap && uid === selectedUid && appState.settings.notifyOnActivity && prevSnap) {
           notifyUser(
             `检测到异动 · ${ch.nickName}（${ch.serverLabel}）`,
             newEvents.map((e) => e.title).join("；"),
@@ -3358,8 +3422,19 @@ function renderTimeline(events) {
     row.className = "timeline-item";
 
     const timeEl = document.createElement("div");
-    timeEl.className = "timeline-time";
-    timeEl.textContent = formatClock(ev.detectedAtSec);
+    if (ev.timeUncertain || !ev.detectedAtSec) {
+      timeEl.className = "timeline-time uncertain";
+      timeEl.textContent = "离线期间";
+    } else {
+      timeEl.className = "timeline-time";
+      const d = new Date(ev.detectedAtSec * 1000);
+      const now = new Date();
+      const sameDay =
+        d.getFullYear() === now.getFullYear() &&
+        d.getMonth() === now.getMonth() &&
+        d.getDate() === now.getDate();
+      timeEl.textContent = sameDay ? formatClock(ev.detectedAtSec) : formatDateTime(ev.detectedAtSec);
+    }
 
     const body = document.createElement("div");
     const titleEl = document.createElement("div");

@@ -307,12 +307,12 @@ test("app.bundle.js bundles all core modules cleanly and index.html + sw.js matc
   }
 
   const html = fs.readFileSync(htmlPath, "utf8");
-  assert.ok(html.includes('/app.bundle.js?v=14'));
-  assert.ok(html.includes('/styles.css?v=14'));
+  assert.ok(html.includes('/app.bundle.js?v=15'));
+  assert.ok(html.includes('/styles.css?v=15'));
 
   const swText = fs.readFileSync(swPath, "utf8");
-  assert.ok(swText.includes('"/app.bundle.js?v=14"'));
-  assert.ok(swText.includes('"/styles.css?v=14"'));
+  assert.ok(swText.includes('"/app.bundle.js?v=15"'));
+  assert.ok(swText.includes('"/styles.css?v=15"'));
 });
 
 test("fetchPlayerInfo falls back to loginWithHgToken when refreshSignToken retry still fails 401", async () => {
@@ -478,4 +478,101 @@ test("detector v13 catches 1-AP spend, tower, full building rooms, recruit refre
   assert.ok(apEv);
   assert.equal(apEv.title, "理智消耗 176 → 156");
   assert.ok(apEv.detail.includes("约消耗 20 理智"));
+});
+
+test("offline-resume catch-up (19:48 -> 02:43) preserves server timestamps instead of stamping wakeup clock", () => {
+  const prevFetched = 1765367280; // e.g., 19:48
+  const currFetched = prevFetched + 6 * 3600 + 55 * 60; // ~7h later (02:43)
+  const serverLoginTs = currFetched - 193 * 60; // 23:30
+  const serverApSpendTs = currFetched - 174 * 60; // 23:49
+
+  const prevSnap = extractSnapshot(
+    {
+      currentTs: prevFetched,
+      status: {
+        uid: "1001",
+        name: "Dr",
+        level: 120,
+        exp: 500,
+        lastOnlineTs: prevFetched - 4 * 3600,
+        ap: {
+          current: 225,
+          max: 210,
+          lastApAddTime: prevFetched - 60,
+          completeRecoveryTime: -1,
+        },
+      },
+      routine: { daily: { current: 9, total: 10 }, weekly: { current: 800, total: 1000 } },
+      building: {
+        tradings: [{ chars: [{ charId: "char_102_texas" }], stock: [1, 2] }],
+        manufactures: [{ chars: [{ charId: "char_285_medic2" }], complete: 4 }],
+        dormitories: [{ chars: [] }],
+        labor: { value: 140, maxValue: 200, lastUpdateTime: prevFetched - 3600 },
+      },
+      recruit: [],
+    },
+    prevFetched,
+  );
+
+  const currSnap = extractSnapshot(
+    {
+      currentTs: currFetched,
+      status: {
+        uid: "1001",
+        name: "Dr",
+        level: 120,
+        exp: 500,
+        lastOnlineTs: serverLoginTs,
+        ap: {
+          current: 1,
+          max: 210,
+          lastApAddTime: serverApSpendTs,
+          completeRecoveryTime: serverApSpendTs + 209 * 360,
+        },
+      },
+      routine: { daily: { current: 10, total: 10 }, weekly: { current: 800, total: 1000 } },
+      building: {
+        tradings: [{ chars: [{ charId: "char_102_texas" }], stock: [] }],
+        manufactures: [{ chars: [{ charId: "char_285_medic2" }], complete: 0 }],
+        dormitories: [{ chars: [] }],
+        // Unchanged labor.lastUpdateTime -> no exact server timestamp for base collection
+        labor: { value: 140, maxValue: 200, lastUpdateTime: prevFetched - 3600 },
+      },
+      recruit: [],
+    },
+    currFetched,
+  );
+
+  const events = diffSnapshots(prevSnap, currSnap);
+  const onlineEv = events.find((e) => e.type === "online_ts");
+  const apEv = events.find((e) => e.type === "ap_spent");
+  const dailyEv = events.find((e) => e.type === "routine_daily");
+  const collectEv = events.find((e) => e.type === "building_collect");
+
+  assert.ok(onlineEv && apEv && dailyEv && collectEv);
+  assert.equal(onlineEv.detectedAtSec, serverLoginTs);
+  assert.equal(onlineEv.timeUncertain, false);
+  assert.equal(apEv.detectedAtSec, serverApSpendTs);
+  assert.equal(apEv.timeUncertain, false);
+
+  assert.equal(dailyEv.detectedAtSec, 0);
+  assert.equal(dailyEv.timeUncertain, true);
+  assert.equal(collectEv.detectedAtSec, 0);
+  assert.equal(collectEv.timeUncertain, true);
+
+  const exactMaxTs = Math.max(
+    currSnap.lastOnlineTs || 0,
+    ...events.filter((e) => !e.timeUncertain && e.detectedAtSec > 0).map((e) => e.detectedAtSec),
+  );
+  assert.equal(exactMaxTs, serverApSpendTs);
+
+  const status = evaluateStatus({
+    snapshot: currSnap,
+    lastObservedActivityTs: exactMaxTs,
+    monitoredSinceSec: currFetched,
+    sampleCount: 1,
+    nowSec: currFetched,
+  });
+  assert.notEqual(status.level, "ACTIVE");
+  assert.equal(status.idleMinutes, 174);
 });

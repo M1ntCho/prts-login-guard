@@ -1,5 +1,10 @@
 import { applyDemoSimulation, createDemoState } from "/core/demo-data.js";
-import { diffSnapshots, evaluateStatus, extractSnapshot } from "/core/detector.js?v=11";
+import {
+  OFFLINE_GAP_THRESHOLD_SEC,
+  diffSnapshots,
+  evaluateStatus,
+  extractSnapshot,
+} from "/core/detector.js?v=11";
 import { encodeQrMatrix, renderQrSvg } from "/core/qrcode.js";
 import {
   checkScanStatus,
@@ -24,6 +29,7 @@ import {
 } from "/core/custom-wallpaper-store.js?v=11";
 
 const STORAGE_KEY = "PRTS_GUARD_PWA_STATE_V1";
+const STATE_SCHEMA_VERSION = 2;
 const MAX_EVENTS = 50;
 const BINDINGS_CACHE_TTL_SEC = 3600;
 const VALID_GLASS_STYLES = new Set(["liquid", "frosted", "dark"]);
@@ -45,6 +51,7 @@ const DEFAULT_SETTINGS = {
 };
 
 const DEFAULT_STATE = {
+  stateSchemaVersion: STATE_SCHEMA_VERSION,
   apiBase: "",
   auth: null,
   settings: { ...DEFAULT_SETTINGS },
@@ -85,7 +92,7 @@ function loadPersistedState() {
     const raw = window.localStorage.getItem(STORAGE_KEY);
     if (!raw) return structuredClone(DEFAULT_STATE);
     const parsed = JSON.parse(raw);
-    return {
+    const baseState = {
       ...DEFAULT_STATE,
       ...parsed,
       settings: {
@@ -93,6 +100,18 @@ function loadPersistedState() {
         ...(parsed.settings || {}),
       },
     };
+    if (Number(parsed.stateSchemaVersion || 1) < STATE_SCHEMA_VERSION) {
+      return {
+        ...baseState,
+        stateSchemaVersion: STATE_SCHEMA_VERSION,
+        lastObservedActivityByUid: {},
+        monitoredSinceByUid: {},
+        sampleCountByUid: {},
+        eventsByUid: {},
+        statusByUid: {},
+      };
+    }
+    return baseState;
   } catch {
     return structuredClone(DEFAULT_STATE);
   }
@@ -426,24 +445,34 @@ async function pollAllCharacters({ forceRefreshBindings = false, manual = false 
 
       const prevSnap = appState.snapshotsByUid[uid] || null;
       const currSnap = extractSnapshot(infoRes.data, nowSec);
+      const isCatchUpGap = Boolean(
+        prevSnap &&
+          prevSnap.fetchedAtSec > 0 &&
+          nowSec - prevSnap.fetchedAtSec > OFFLINE_GAP_THRESHOLD_SEC,
+      );
       const newEvents = diffSnapshots(prevSnap, currSnap);
 
       appState.snapshotsByUid[uid] = currSnap;
-      if (!appState.monitoredSinceByUid[uid]) {
+      if (isCatchUpGap || !appState.monitoredSinceByUid[uid]) {
         appState.monitoredSinceByUid[uid] = nowSec;
+        appState.sampleCountByUid[uid] = 1;
+      } else {
+        appState.sampleCountByUid[uid] = (appState.sampleCountByUid[uid] || 0) + 1;
       }
-      appState.sampleCountByUid[uid] = (appState.sampleCountByUid[uid] || 0) + 1;
 
       const existing = Array.isArray(appState.eventsByUid[uid]) ? appState.eventsByUid[uid] : [];
       if (newEvents.length > 0) {
         appState.eventsByUid[uid] = [...newEvents, ...existing].slice(0, MAX_EVENTS);
-        const latestTs = Math.max(...newEvents.map((e) => e.detectedAtSec || nowSec));
+        const exactEventTsList = newEvents
+          .filter((e) => !e.timeUncertain && e.detectedAtSec > 0)
+          .map((e) => e.detectedAtSec);
+        const latestExactTs = exactEventTsList.length > 0 ? Math.max(...exactEventTsList) : 0;
         appState.lastObservedActivityByUid[uid] = Math.max(
           appState.lastObservedActivityByUid[uid] || 0,
           currSnap.lastOnlineTs || 0,
-          latestTs,
+          latestExactTs,
         );
-        if (uid === selectedUid && appState.settings.notifyOnActivity && prevSnap) {
+        if (!isCatchUpGap && uid === selectedUid && appState.settings.notifyOnActivity && prevSnap) {
           notifyUser(
             `检测到异动 · ${ch.nickName}（${ch.serverLabel}）`,
             newEvents.map((e) => e.title).join("；"),
@@ -816,8 +845,19 @@ function renderTimeline(events) {
     row.className = "timeline-item";
 
     const timeEl = document.createElement("div");
-    timeEl.className = "timeline-time";
-    timeEl.textContent = formatClock(ev.detectedAtSec);
+    if (ev.timeUncertain || !ev.detectedAtSec) {
+      timeEl.className = "timeline-time uncertain";
+      timeEl.textContent = "离线期间";
+    } else {
+      timeEl.className = "timeline-time";
+      const d = new Date(ev.detectedAtSec * 1000);
+      const now = new Date();
+      const sameDay =
+        d.getFullYear() === now.getFullYear() &&
+        d.getMonth() === now.getMonth() &&
+        d.getDate() === now.getDate();
+      timeEl.textContent = sameDay ? formatClock(ev.detectedAtSec) : formatDateTime(ev.detectedAtSec);
+    }
 
     const body = document.createElement("div");
     const titleEl = document.createElement("div");
