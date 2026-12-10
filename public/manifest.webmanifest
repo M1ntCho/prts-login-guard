@@ -1,0 +1,26 @@
+{
+  "name": "PRTS 顶号哨兵 - 明日方舟防顶号检测器",
+  "short_name": "PRTS哨兵",
+  "description": "支持森空岛扫码登录的全平台明日方舟防顶号检测 PWA（支持官服 / B服）",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#0b111a",
+  "theme_color": "#0b111a",
+  "lang": "zh-CN",
+  "icons": [
+    {
+      "src": "/icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

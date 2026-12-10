@@ -1,0 +1,726 @@
+import { applyDemoSimulation, createDemoState } from "/core/demo-data.js";
+import { diffSnapshots, evaluateStatus, extractSnapshot } from "/core/detector.js";
+import { renderQrSvg } from "/core/qrcode.js";
+import {
+  checkScanStatus,
+  createScanLoginSession,
+  exchangeScanCodeForToken,
+  fetchBindings,
+  fetchPlayerInfo,
+  loginWithHgToken,
+  parseManualAuthInput,
+  refreshSignToken,
+} from "/core/skland-client.js?v=2";
+
+const STORAGE_KEY = "PRTS_GUARD_PWA_STATE_V1";
+const MAX_EVENTS = 50;
+
+const DEFAULT_SETTINGS = {
+  pollIntervalMin: 2,
+  activeWindowMin: 10,
+  cautionWindowMin: 30,
+  notifyOnIdle: false,
+  notifyOnActivity: true,
+};
+
+const DEFAULT_STATE = {
+  apiBase: "",
+  auth: null,
+  settings: { ...DEFAULT_SETTINGS },
+  demoMode: false,
+  characters: [],
+  selectedUid: "",
+  snapshotsByUid: {},
+  lastObservedActivityByUid: {},
+  monitoredSinceByUid: {},
+  sampleCountByUid: {},
+  eventsByUid: {},
+  statusByUid: {},
+  lastPollAt: 0,
+  lastError: "",
+};
+
+const $ = (id) => document.getElementById(id);
+
+let appState = loadPersistedState();
+let pollTimerId = null;
+let qrTimerId = null;
+let activeScanId = "";
+let deferredInstallPrompt = null;
+
+function loadPersistedState() {
+  try {
+    const raw = window.localStorage.getItem(STORAGE_KEY);
+    if (!raw) return structuredClone(DEFAULT_STATE);
+    const parsed = JSON.parse(raw);
+    return {
+      ...DEFAULT_STATE,
+      ...parsed,
+      settings: {
+        ...DEFAULT_SETTINGS,
+        ...(parsed.settings || {}),
+      },
+    };
+  } catch {
+    return structuredClone(DEFAULT_STATE);
+  }
+}
+
+function savePersistedState() {
+  try {
+    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(appState));
+  } catch {
+    // Ignore storage quota issues
+  }
+}
+
+function formatClock(unixSec) {
+  if (!unixSec) return "--";
+  const d = new Date(unixSec * 1000);
+  return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+}
+
+function formatDateTime(unixSec) {
+  if (!unixSec) return "--";
+  const d = new Date(unixSec * 1000);
+  return `${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")} ${formatClock(unixSec)}`;
+}
+
+function showError(msg) {
+  const el = $("errorBanner");
+  if (!msg) {
+    el.classList.add("hidden");
+    el.textContent = "";
+    return;
+  }
+  el.textContent = msg;
+  el.classList.remove("hidden");
+}
+
+function showInfo(msg) {
+  const el = $("infoBanner");
+  if (!msg) {
+    el.classList.add("hidden");
+    el.textContent = "";
+    return;
+  }
+  el.textContent = msg;
+  el.classList.remove("hidden");
+  setTimeout(() => el.classList.add("hidden"), 2600);
+}
+
+function playGentleChime() {
+  try {
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    if (!AudioCtx) return;
+    const ctx = new AudioCtx();
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = "sine";
+    osc.frequency.setValueAtTime(660, ctx.currentTime);
+    osc.frequency.exponentialRampToValueAtTime(880, ctx.currentTime + 0.14);
+    gain.gain.setValueAtTime(0.08, ctx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.35);
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start();
+    osc.stop(ctx.currentTime + 0.36);
+  } catch {
+    // Ignore audio blocked errors
+  }
+}
+
+function notifyUser(title, body) {
+  playGentleChime();
+  if ("Notification" in window && Notification.permission === "granted") {
+    try {
+      new Notification(title, { body, icon: "/icons/icon-192.png" });
+      return;
+    } catch {
+      // Fallback to banner
+    }
+  }
+  showInfo(`${title}：${body}`);
+}
+
+async function ensureNotificationPermission() {
+  if ("Notification" in window && Notification.permission === "default") {
+    try {
+      await Notification.requestPermission();
+    } catch {
+      // Ignore
+    }
+  }
+}
+
+function refreshAllStatuses(nowSec = Math.floor(Date.now() / 1000)) {
+  const statusByUid = {};
+  for (const ch of appState.characters) {
+    const uid = ch.uid;
+    statusByUid[uid] = evaluateStatus({
+      snapshot: appState.snapshotsByUid[uid] || null,
+      lastObservedActivityTs: appState.lastObservedActivityByUid[uid] || 0,
+      monitoredSinceSec: appState.monitoredSinceByUid?.[uid] || 0,
+      sampleCount: appState.sampleCountByUid?.[uid] || (appState.snapshotsByUid[uid] ? 1 : 0),
+      nowSec,
+      activeWindowMin: appState.settings.activeWindowMin,
+      cautionWindowMin: appState.settings.cautionWindowMin,
+    });
+  }
+  appState.statusByUid = statusByUid;
+}
+
+function stopQrPolling() {
+  if (qrTimerId) {
+    clearInterval(qrTimerId);
+    qrTimerId = null;
+  }
+  activeScanId = "";
+}
+
+function stopPollTimer() {
+  if (pollTimerId) {
+    clearInterval(pollTimerId);
+    pollTimerId = null;
+  }
+}
+
+function startPollTimer() {
+  stopPollTimer();
+  const isConnected = Boolean(appState.demoMode || appState.auth?.cred);
+  if (!isConnected) return;
+  const ms = Math.max(1, Number(appState.settings.pollIntervalMin) || 2) * 60 * 1000;
+  pollTimerId = setInterval(() => {
+    if (document.visibilityState === "visible") {
+      pollAllCharacters();
+    }
+  }, ms);
+}
+
+async function completeLoginWithAuthSession({ cred, signToken, hgToken }) {
+  stopQrPolling();
+  let resolvedCred = cred;
+  let resolvedSignToken = signToken;
+  const resolvedHgToken = hgToken || "";
+
+  if (resolvedHgToken) {
+    const granted = await loginWithHgToken(appState.apiBase, resolvedHgToken);
+    resolvedCred = granted.cred;
+    resolvedSignToken = granted.signToken;
+  } else if (resolvedCred && !resolvedSignToken) {
+    resolvedSignToken = await refreshSignToken(appState.apiBase, resolvedCred);
+  }
+
+  appState.auth = {
+    cred: resolvedCred,
+    signToken: resolvedSignToken,
+    hgToken: resolvedHgToken,
+    syncedAt: Math.floor(Date.now() / 1000),
+  };
+  appState.demoMode = false;
+  appState.lastError = "";
+  savePersistedState();
+  await pollAllCharacters();
+  startPollTimer();
+}
+
+async function startQrLoginFlow() {
+  stopQrPolling();
+  const qrBox = $("qrBox");
+  const badge = $("qrStatusBadge");
+  const appLink = $("btnOpenSklandApp");
+
+  qrBox.innerHTML = '<div class="qr-loading">正在生成官方二维码...</div>';
+  badge.className = "qr-status waiting";
+  badge.textContent = "正在连接森空岛...";
+  appLink.href = "#";
+
+  try {
+    const session = await createScanLoginSession(appState.apiBase);
+    activeScanId = session.scanId;
+    qrBox.innerHTML = renderQrSvg(session.scanUrl, { margin: 3, moduleSize: 5 });
+    appLink.href = session.scanUrl;
+    badge.className = "qr-status waiting";
+    badge.textContent = `请使用 ${session.appName} App 扫码登录`;
+
+    qrTimerId = setInterval(async () => {
+      if (!activeScanId || appState.auth?.cred || appState.demoMode) {
+        stopQrPolling();
+        return;
+      }
+      try {
+        const res = await checkScanStatus(appState.apiBase, activeScanId);
+        if (res.state === "waiting") {
+          badge.className = "qr-status waiting";
+          badge.textContent = "请使用森空岛 App 扫码登录";
+        } else if (res.state === "scanned") {
+          badge.className = "qr-status scanned";
+          badge.textContent = "已扫码！请在手机森空岛点击「确认登录」";
+        } else if (res.state === "confirmed") {
+          stopQrPolling();
+          badge.className = "qr-status scanned";
+          badge.textContent = "授权成功，正在拉取绑定角色...";
+          const hgToken = await exchangeScanCodeForToken(appState.apiBase, res.scanCode);
+          await completeLoginWithAuthSession({ hgToken });
+          showInfo("森空岛扫码登录成功！");
+        } else {
+          stopQrPolling();
+          badge.className = "qr-status expired";
+          badge.textContent = res.msg || "二维码已过期，请点击刷新";
+        }
+      } catch (err) {
+        showError(err.message);
+      }
+    }, 2000);
+  } catch (err) {
+    qrBox.innerHTML = '<div class="qr-loading">二维码生成失败</div>';
+    badge.className = "qr-status expired";
+    badge.textContent = "生成失败，请检查网络或代理";
+    showError(err.message);
+  }
+}
+
+async function pollAllCharacters() {
+  const nowSec = Math.floor(Date.now() / 1000);
+  if (appState.demoMode) {
+    refreshAllStatuses(nowSec);
+    appState.lastPollAt = nowSec;
+    appState.lastError = "";
+    savePersistedState();
+    render();
+    return;
+  }
+
+  if (!appState.auth?.cred || !appState.auth?.signToken) {
+    render();
+    return;
+  }
+
+  const prevStatus = appState.statusByUid?.[appState.selectedUid];
+
+  try {
+    const bindingRes = await fetchBindings(appState.apiBase, appState.auth);
+    if (bindingRes.updatedCred) appState.auth.cred = bindingRes.updatedCred;
+    if (bindingRes.updatedSignToken) appState.auth.signToken = bindingRes.updatedSignToken;
+
+    const characters = bindingRes.characters;
+    if (!characters.length) {
+      appState.characters = [];
+      appState.selectedUid = "";
+      appState.lastPollAt = nowSec;
+      appState.lastError = "森空岛账号下暂未绑定明日方舟角色（请先在森空岛绑定官服或B服）";
+      savePersistedState();
+      render();
+      return;
+    }
+
+    const selectedUid = characters.some((c) => c.uid === appState.selectedUid)
+      ? appState.selectedUid
+      : (characters.find((c) => c.isDefault) || characters[0]).uid;
+
+    appState.characters = characters;
+    appState.selectedUid = selectedUid;
+
+    for (const ch of characters) {
+      const uid = ch.uid;
+      const infoRes = await fetchPlayerInfo(appState.apiBase, appState.auth, uid);
+      if (infoRes.updatedCred) appState.auth.cred = infoRes.updatedCred;
+      if (infoRes.updatedSignToken) appState.auth.signToken = infoRes.updatedSignToken;
+
+      const prevSnap = appState.snapshotsByUid[uid] || null;
+      const currSnap = extractSnapshot(infoRes.data, nowSec);
+      const newEvents = diffSnapshots(prevSnap, currSnap);
+
+      appState.snapshotsByUid[uid] = currSnap;
+      if (!appState.monitoredSinceByUid[uid]) {
+        appState.monitoredSinceByUid[uid] = nowSec;
+      }
+      appState.sampleCountByUid[uid] = (appState.sampleCountByUid[uid] || 0) + 1;
+
+      const existing = Array.isArray(appState.eventsByUid[uid]) ? appState.eventsByUid[uid] : [];
+      if (newEvents.length > 0) {
+        appState.eventsByUid[uid] = [...newEvents, ...existing].slice(0, MAX_EVENTS);
+        const latestTs = Math.max(...newEvents.map((e) => e.detectedAtSec || nowSec));
+        appState.lastObservedActivityByUid[uid] = Math.max(
+          appState.lastObservedActivityByUid[uid] || 0,
+          currSnap.lastOnlineTs || 0,
+          latestTs,
+        );
+        if (uid === selectedUid && appState.settings.notifyOnActivity && prevSnap) {
+          notifyUser(
+            `检测到异动 · ${ch.nickName}（${ch.serverLabel}）`,
+            newEvents.map((e) => e.title).join("；"),
+          );
+        }
+      } else {
+        appState.lastObservedActivityByUid[uid] = Math.max(
+          appState.lastObservedActivityByUid[uid] || 0,
+          currSnap.lastOnlineTs || 0,
+        );
+      }
+    }
+
+    refreshAllStatuses(nowSec);
+
+    const nextStatus = appState.statusByUid[selectedUid];
+    const selectedChar = characters.find((c) => c.uid === selectedUid);
+    if (
+      appState.settings.notifyOnIdle &&
+      nextStatus?.level === "IDLE" &&
+      prevStatus?.level !== "IDLE"
+    ) {
+      notifyUser(
+        `可以准备上号了 · ${selectedChar?.nickName || selectedUid}`,
+        `已连续 ${nextStatus.idleMinutes} 分钟未检测到活动。`,
+      );
+      appState.settings.notifyOnIdle = false;
+    }
+
+    appState.lastPollAt = nowSec;
+    appState.lastError = "";
+    savePersistedState();
+    render();
+  } catch (err) {
+    appState.lastPollAt = nowSec;
+    appState.lastError = err?.message || "拉取森空岛数据失败";
+    savePersistedState();
+    render();
+  }
+}
+
+function renderCharacters() {
+  const container = $("charList");
+  container.replaceChildren();
+
+  for (const ch of appState.characters) {
+    const btn = document.createElement("button");
+    btn.className = `char-pill${ch.uid === appState.selectedUid ? " active" : ""}`;
+    btn.type = "button";
+
+    const left = document.createElement("div");
+    left.style.minWidth = "0";
+    const nameEl = document.createElement("div");
+    nameEl.className = "char-name";
+    nameEl.textContent = ch.nickName;
+    const uidEl = document.createElement("div");
+    uidEl.className = "char-uid";
+    uidEl.textContent = `UID ${ch.uid}`;
+    left.append(nameEl, uidEl);
+
+    const tag = document.createElement("span");
+    tag.className = `server-tag ${ch.serverType === "bilibili" ? "server-bilibili" : "server-official"}`;
+    tag.textContent = ch.serverLabel;
+
+    btn.append(left, tag);
+    btn.addEventListener("click", () => {
+      appState.selectedUid = ch.uid;
+      refreshAllStatuses();
+      savePersistedState();
+      render();
+    });
+    container.appendChild(btn);
+  }
+}
+
+function renderTimeline(events) {
+  const list = $("timelineList");
+  list.replaceChildren();
+  if (!events || events.length === 0) {
+    const empty = document.createElement("div");
+    empty.className = "timeline-empty";
+    empty.textContent = "暂无记录到的异动痕迹（持续静置中）";
+    list.appendChild(empty);
+    return;
+  }
+
+  for (const ev of events) {
+    const row = document.createElement("div");
+    row.className = "timeline-item";
+
+    const timeEl = document.createElement("div");
+    timeEl.className = "timeline-time";
+    timeEl.textContent = formatClock(ev.detectedAtSec);
+
+    const body = document.createElement("div");
+    const titleEl = document.createElement("div");
+    titleEl.className = "timeline-title";
+    titleEl.textContent = ev.title;
+    const detailEl = document.createElement("div");
+    detailEl.className = "timeline-detail";
+    detailEl.textContent = ev.detail;
+
+    body.append(titleEl, detailEl);
+    row.append(timeEl, body);
+    list.appendChild(row);
+  }
+}
+
+function renderDiagnostics(snap, status) {
+  const grid = $("diagGrid");
+  grid.replaceChildren();
+  const rows = [
+    ["服务端时间 (currentTs)", snap?.serverCurrentTs ? formatDateTime(snap.serverCurrentTs) : "--"],
+    ["最后登录时间 (lastOnlineTs)", snap?.lastOnlineTs ? formatDateTime(snap.lastOnlineTs) : "--"],
+    ["理智更新时间 (lastApAddTime)", snap?.ap?.lastApAddTime ? formatDateTime(snap.ap.lastApAddTime) : "--"],
+    ["森空岛原始理智 (ap.current)", snap?.ap?.max ? `${snap.ap.current} / ${snap.ap.max}` : "--"],
+    ["无人机更新 (labor.lastUpdateTime)", snap?.building?.labor?.lastUpdateTime ? formatDateTime(snap.building.labor.lastUpdateTime) : "--"],
+    ["已采样次数 / 持续监测", `${status?.sampleCount ?? 0} 次 / ${status?.monitoredMinutes ?? 0} 分钟`],
+  ];
+
+  for (const [k, v] of rows) {
+    const kEl = document.createElement("div");
+    kEl.className = "diag-k";
+    kEl.textContent = k;
+    const vEl = document.createElement("div");
+    vEl.className = "diag-v";
+    vEl.textContent = v;
+    grid.append(kEl, vEl);
+  }
+}
+
+function render() {
+  showError(appState.lastError || "");
+  $("apiBaseInput").value = appState.apiBase || "";
+
+  const isConnected = Boolean(appState.demoMode || appState.auth?.cred);
+  $("authView").classList.toggle("hidden", isConnected);
+  $("dashView").classList.toggle("hidden", !isConnected);
+  $("btnRefresh").classList.toggle("hidden", !isConnected);
+  $("btnLogout").classList.toggle("hidden", !isConnected);
+
+  if (!isConnected) {
+    return;
+  }
+
+  $("demoBar").classList.toggle("hidden", !appState.demoMode);
+  renderCharacters();
+
+  const uid = appState.selectedUid;
+  const status = appState.statusByUid?.[uid];
+  $("statusCard").className = `card status-card status-${status?.level || "UNKNOWN"}`;
+  $("statusLabel").textContent = status?.label || "尚未采样";
+  $("statusSummary").textContent = status?.summary || "等待首次数据同步";
+  $("statusAdvice").textContent = status?.advice || "";
+  $("lastPollText").textContent = appState.lastPollAt ? `同步于 ${formatClock(appState.lastPollAt)}` : "尚未同步";
+
+  const ap = status?.estimatedAp;
+  $("metricAp").textContent = ap?.max ? `${ap.current} / ${ap.max}` : "-- / --";
+  $("metricLastTime").textContent = formatDateTime(status?.effectiveLastActivityTs);
+  $("metricIdleMin").textContent =
+    status?.idleMinutes !== null && status?.idleMinutes !== undefined
+      ? `${status.idleMinutes} 分钟`
+      : "--";
+
+  $("chkNotifyIdle").checked = Boolean(appState.settings.notifyOnIdle);
+  $("chkNotifyActivity").checked = Boolean(appState.settings.notifyOnActivity);
+  $("selPollInterval").value = String(appState.settings.pollIntervalMin || 2);
+  $("selCautionWindow").value = String(appState.settings.cautionWindowMin || 30);
+
+  renderTimeline(appState.eventsByUid?.[uid] || []);
+  renderDiagnostics(appState.snapshotsByUid?.[uid] || null, status);
+}
+
+function setupPwaInstallUi() {
+  if ("serviceWorker" in navigator) {
+    navigator.serviceWorker.register("/sw.js").catch(() => {});
+  }
+
+  const isIos = /iphone|ipad|ipod/i.test(navigator.userAgent);
+  const isStandalone = window.matchMedia("(display-mode: standalone)").matches || window.navigator.standalone === true;
+  const dismissed = window.localStorage.getItem("PRTS_IOS_TIP_DISMISSED") === "1";
+
+  if (isIos && !isStandalone && !dismissed) {
+    $("iosInstallBanner").classList.remove("hidden");
+  }
+
+  $("btnDismissIosTip").addEventListener("click", () => {
+    window.localStorage.setItem("PRTS_IOS_TIP_DISMISSED", "1");
+    $("iosInstallBanner").classList.add("hidden");
+  });
+
+  window.addEventListener("beforeinstallprompt", (e) => {
+    e.preventDefault();
+    deferredInstallPrompt = e;
+    $("btnInstallPwa").classList.remove("hidden");
+  });
+
+  $("btnInstallPwa").addEventListener("click", async () => {
+    if (!deferredInstallPrompt) return;
+    deferredInstallPrompt.prompt();
+    await deferredInstallPrompt.userChoice;
+    deferredInstallPrompt = null;
+    $("btnInstallPwa").classList.add("hidden");
+  });
+}
+
+function initEvents() {
+  $("btnRefreshQr").addEventListener("click", () => {
+    showError("");
+    startQrLoginFlow();
+  });
+
+  $("btnEnterDemo").addEventListener("click", () => {
+    stopQrPolling();
+    const nowSec = Math.floor(Date.now() / 1000);
+    const demo = createDemoState(nowSec);
+    appState = {
+      ...appState,
+      demoMode: true,
+      ...demo,
+      lastPollAt: nowSec,
+      lastError: "",
+    };
+    savePersistedState();
+    render();
+    startPollTimer();
+  });
+
+  $("btnExitDemo").addEventListener("click", async () => {
+    appState.demoMode = false;
+    appState.characters = [];
+    appState.selectedUid = "";
+    appState.snapshotsByUid = {};
+    appState.lastObservedActivityByUid = {};
+    appState.monitoredSinceByUid = {};
+    appState.sampleCountByUid = {};
+    appState.eventsByUid = {};
+    appState.statusByUid = {};
+    appState.lastError = "";
+    savePersistedState();
+    if (appState.auth?.cred) {
+      await pollAllCharacters();
+      startPollTimer();
+    } else {
+      stopPollTimer();
+      render();
+      startQrLoginFlow();
+    }
+  });
+
+  const handleDemoAction = (actionType) => {
+    const uid = appState.selectedUid;
+    const prevSnap = appState.snapshotsByUid[uid];
+    const nowSec = Math.floor(Date.now() / 1000);
+    const { nextSnapshot, newEvents, forcedLastActivityTs, forcedMonitoredSinceSec } = applyDemoSimulation(
+      prevSnap,
+      actionType,
+      nowSec,
+    );
+    appState.snapshotsByUid[uid] = nextSnapshot;
+    appState.sampleCountByUid[uid] = (appState.sampleCountByUid[uid] || 1) + 1;
+    if (forcedLastActivityTs !== null) {
+      appState.lastObservedActivityByUid[uid] = forcedLastActivityTs;
+    } else if (newEvents.length > 0) {
+      appState.eventsByUid[uid] = [...newEvents, ...(appState.eventsByUid[uid] || [])].slice(0, MAX_EVENTS);
+      appState.lastObservedActivityByUid[uid] = nowSec;
+    }
+    if (forcedMonitoredSinceSec) {
+      appState.monitoredSinceByUid[uid] = forcedMonitoredSinceSec;
+    }
+    refreshAllStatuses(nowSec);
+    const ch = appState.characters.find((c) => c.uid === uid);
+    if (forcedLastActivityTs !== null && appState.settings.notifyOnIdle && appState.statusByUid[uid]?.level === "IDLE") {
+      notifyUser(`[演示] 可以准备上号了 · ${ch?.nickName || uid}`, `已连续 ${appState.statusByUid[uid].idleMinutes} 分钟未检测到活动。`);
+      appState.settings.notifyOnIdle = false;
+    } else if (newEvents.length > 0 && appState.settings.notifyOnActivity) {
+      notifyUser(`[演示] 检测到异动 · ${ch?.nickName || uid}`, newEvents.map((e) => e.title).join("；"));
+    }
+    appState.lastPollAt = nowSec;
+    savePersistedState();
+    render();
+  };
+
+  $("btnDemoSpendAp").addEventListener("click", () => handleDemoAction("spend_ap"));
+  $("btnDemoBase").addEventListener("click", () => handleDemoAction("building_shift"));
+  $("btnDemoIdle").addEventListener("click", () => handleDemoAction("fast_forward_idle"));
+
+  $("btnImportManual").addEventListener("click", async () => {
+    try {
+      showError("");
+      const parsed = parseManualAuthInput($("manualTokenInput").value);
+      if (!parsed.cred && !parsed.hgToken) {
+        throw new Error("未能从输入中识别出有效的 Token、Cred 或凭证页 JSON");
+      }
+      showInfo("正在验证并同步角色...");
+      await completeLoginWithAuthSession(parsed);
+      $("manualTokenInput").value = "";
+      showInfo("导入成功！");
+    } catch (err) {
+      showError(err.message);
+    }
+  });
+
+  $("btnSaveApiBase").addEventListener("click", () => {
+    appState.apiBase = $("apiBaseInput").value.trim().replace(/\/+$/, "");
+    savePersistedState();
+    showInfo("代理地址已保存");
+    if (!appState.auth?.cred && !appState.demoMode) {
+      startQrLoginFlow();
+    }
+  });
+
+  $("btnRefresh").addEventListener("click", async () => {
+    showInfo("正在拉取最新数据...");
+    await pollAllCharacters();
+  });
+
+  $("btnLogout").addEventListener("click", () => {
+    stopPollTimer();
+    const apiBase = appState.apiBase;
+    appState = { ...structuredClone(DEFAULT_STATE), apiBase };
+    savePersistedState();
+    render();
+    startQrLoginFlow();
+  });
+
+  $("btnClearEvents").addEventListener("click", () => {
+    if (appState.selectedUid) {
+      appState.eventsByUid[appState.selectedUid] = [];
+      savePersistedState();
+      render();
+    }
+  });
+
+  $("chkNotifyIdle").addEventListener("change", async (e) => {
+    appState.settings.notifyOnIdle = e.target.checked;
+    if (e.target.checked) await ensureNotificationPermission();
+    savePersistedState();
+  });
+
+  $("chkNotifyActivity").addEventListener("change", async (e) => {
+    appState.settings.notifyOnActivity = e.target.checked;
+    if (e.target.checked) await ensureNotificationPermission();
+    savePersistedState();
+  });
+
+  $("selPollInterval").addEventListener("change", (e) => {
+    appState.settings.pollIntervalMin = Number(e.target.value);
+    savePersistedState();
+    startPollTimer();
+  });
+
+  $("selCautionWindow").addEventListener("change", (e) => {
+    appState.settings.cautionWindowMin = Number(e.target.value);
+    refreshAllStatuses();
+    savePersistedState();
+    render();
+  });
+
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible" && (appState.auth?.cred || appState.demoMode)) {
+      pollAllCharacters();
+    }
+  });
+}
+
+setupPwaInstallUi();
+initEvents();
+refreshAllStatuses();
+render();
+
+if (appState.demoMode || appState.auth?.cred) {
+  pollAllCharacters();
+  startPollTimer();
+} else {
+  startQrLoginFlow();
+}
