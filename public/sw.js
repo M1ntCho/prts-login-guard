@@ -1,4 +1,4 @@
-const CACHE_NAME = "prts-sentinel-pwa-v6";
+const CACHE_NAME = "prts-sentinel-pwa-v7";
 const APP_SHELL = [
   "/",
   "/index.html",
@@ -15,6 +15,7 @@ const APP_SHELL = [
   "/core/qrcode.js",
   "/core/skland-client.js",
   "/core/wallpapers.js",
+  "/core/custom-wallpaper-store.js",
 ];
 
 self.addEventListener("install", (event) => {

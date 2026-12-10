@@ -1,5 +1,5 @@
 import { applyDemoSimulation, createDemoState } from "/core/demo-data.js";
-import { diffSnapshots, evaluateStatus, extractSnapshot } from "/core/detector.js?v=6";
+import { diffSnapshots, evaluateStatus, extractSnapshot } from "/core/detector.js?v=7";
 import { renderQrSvg } from "/core/qrcode.js";
 import {
   checkScanStatus,
@@ -10,11 +10,19 @@ import {
   loginWithHgToken,
   parseManualAuthInput,
   refreshSignToken,
-} from "/core/skland-client.js?v=6";
+} from "/core/skland-client.js?v=7";
 import {
   WALLPAPER_PRESETS,
-  resolveWallpaperCandidates,
-} from "/core/wallpapers.js?v=6";
+  buildSecretaryArtCandidates,
+  pickRandomWallpaperId,
+  resolveWallpaperSpec,
+} from "/core/wallpapers.js?v=7";
+import {
+  clearCustomWallpaperBlob,
+  loadCustomWallpaperRecord,
+  prepareWallpaperBlob,
+  saveCustomWallpaperBlob,
+} from "/core/custom-wallpaper-store.js?v=7";
 
 const STORAGE_KEY = "PRTS_GUARD_PWA_STATE_V1";
 const MAX_EVENTS = 50;
@@ -27,6 +35,10 @@ const DEFAULT_SETTINGS = {
   notifyOnIdle: false,
   notifyOnActivity: true,
   wallpaper: "return",
+  wallpaperDim: 16,
+  customWallpaperUrl: "",
+  customWallpaperName: "",
+  customWallpaperSource: "",
 };
 
 const DEFAULT_STATE = {
@@ -58,6 +70,9 @@ let isPolling = false;
 let activeArtKey = "";
 let activeArtCandidates = [];
 let activeArtIdx = 0;
+let customBlobUrl = "";
+let activeWallpaperTab = "cg";
+const drawerRenderedTabs = new Set();
 
 function loadPersistedState() {
   try {
@@ -433,52 +448,197 @@ async function pollAllCharacters({ forceRefreshBindings = false, manual = false 
   }
 }
 
+function applyWallpaperDim() {
+  const rawDim = Number(appState.settings.wallpaperDim);
+  const dim = Number.isFinite(rawDim) ? Math.min(65, Math.max(0, Math.round(rawDim))) : 16;
+  document.documentElement.style.setProperty("--bg-dim", String(dim));
+  const slider = $("wallpaperDimRange");
+  const label = $("wallpaperDimValue");
+  if (slider) slider.value = String(dim);
+  if (label) label.textContent = `${dim}%`;
+}
+
+function getEffectiveCustomUrl() {
+  return appState.settings.customWallpaperSource === "url"
+    ? appState.settings.customWallpaperUrl || ""
+    : "";
+}
+
 function syncWallpaperBackdrop() {
+  applyWallpaperDim();
   const img = $("bgArtImg");
+  const stage = img?.parentElement;
   if (!img) return;
 
   const presetId = appState.settings.wallpaper || "return";
-  const candidates = resolveWallpaperCandidates(presetId);
-  const nextKey = candidates.join("|");
+  const snapshot = appState.snapshotsByUid?.[appState.selectedUid] || null;
+  const spec = resolveWallpaperSpec(presetId, {
+    snapshot,
+    customBlobUrl,
+    customUrl: getEffectiveCustomUrl(),
+  });
+
+  const isOp = spec.kind === "operator";
+  stage?.classList.toggle("mode-operator", isOp);
+  img.classList.toggle("mode-operator", isOp);
+
+  const nextKey = `${spec.kind}|${spec.candidates.join("|")}`;
   if (nextKey === activeArtKey) {
     return;
   }
 
   activeArtKey = nextKey;
-  activeArtCandidates = candidates;
+  activeArtCandidates = spec.candidates;
   activeArtIdx = 0;
 
-  if (!candidates.length) {
+  if (!spec.candidates.length) {
     img.classList.remove("loaded");
     img.removeAttribute("src");
     return;
   }
 
   img.classList.remove("loaded");
-  img.src = candidates[0];
+  img.src = spec.candidates[0];
 }
 
-function renderWallpaperOptions() {
-  const container = $("wallpaperOptions");
-  if (!container) return;
-  container.replaceChildren();
-  const currentId = appState.settings.wallpaper || "return";
-  const effectiveId = WALLPAPER_PRESETS.some((p) => p.id === currentId) ? currentId : "return";
+function setActiveWallpaperTab(tab) {
+  activeWallpaperTab = tab;
+  document.querySelectorAll(".wp-tab").forEach((el) => {
+    el.classList.toggle("active", el.dataset.wpTab === tab);
+  });
+  $("wpPanelCg")?.classList.toggle("hidden", tab !== "cg");
+  $("wpPanelOperator")?.classList.toggle("hidden", tab !== "operator");
+  $("wpPanelCustom")?.classList.toggle("hidden", tab !== "custom");
+  renderWallpaperDrawer();
+}
 
-  for (const preset of WALLPAPER_PRESETS) {
-    const btn = document.createElement("button");
-    btn.type = "button";
-    btn.className = `wp-chip${preset.id === effectiveId ? " active" : ""}`;
-    btn.textContent = preset.label;
-    btn.addEventListener("click", () => {
-      appState.settings.wallpaper = preset.id;
-      savePersistedState();
-      renderWallpaperOptions();
+function selectWallpaperPreset(presetId, { closeDrawer = true } = {}) {
+  appState.settings.wallpaper = presetId;
+  savePersistedState();
+  syncWallpaperBackdrop();
+  renderWallpaperDrawer();
+  if (closeDrawer) {
+    $("wallpaperDrawer")?.classList.add("hidden");
+    $("btnWallpaper")?.classList.remove("active");
+  }
+}
+
+function renderWallpaperDrawer() {
+  const drawer = $("wallpaperDrawer");
+  const currentId = appState.settings.wallpaper || "return";
+  const hasCustom = Boolean(customBlobUrl || getEffectiveCustomUrl());
+
+  $("btnMinimalWallpaper")?.classList.toggle("active", currentId === "none");
+  $("btnClearCustomWallpaper")?.classList.toggle("hidden", !hasCustom);
+
+  const statusEl = $("customWallpaperStatus");
+  if (statusEl) {
+    if (appState.settings.customWallpaperSource === "local" && customBlobUrl) {
+      statusEl.textContent = `当前本地图：${appState.settings.customWallpaperName || "已保存图片"}`;
+    } else if (appState.settings.customWallpaperSource === "url" && appState.settings.customWallpaperUrl) {
+      statusEl.textContent = "当前已使用自定义链接";
+    } else {
+      statusEl.textContent = "暂未设置自定义壁纸";
+    }
+  }
+
+  const urlInput = $("customWallpaperUrlInput");
+  if (urlInput && document.activeElement !== urlInput) {
+    urlInput.value = appState.settings.customWallpaperUrl || "";
+  }
+
+  if (!drawer || drawer.classList.contains("hidden")) {
+    return;
+  }
+
+  if (activeWallpaperTab === "cg") {
+    const cgGrid = $("wallpaperGridCg");
+    if (cgGrid) {
+      if (!drawerRenderedTabs.has("cg")) {
+        cgGrid.replaceChildren();
+        for (const preset of WALLPAPER_PRESETS.filter((p) => p.group === "cg")) {
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = "wp-thumb-card";
+          btn.dataset.wpId = preset.id;
+
+          const img = document.createElement("img");
+          img.src = preset.url;
+          img.alt = preset.label;
+          img.loading = "lazy";
+          img.referrerPolicy = "no-referrer";
+
+          const caption = document.createElement("span");
+          caption.className = "wp-thumb-caption";
+          caption.textContent = preset.label;
+
+          btn.append(img, caption);
+          btn.addEventListener("click", () => selectWallpaperPreset(preset.id));
+          cgGrid.appendChild(btn);
+        }
+        drawerRenderedTabs.add("cg");
+      }
+      cgGrid.querySelectorAll("[data-wp-id]").forEach((el) => {
+        el.classList.toggle("active", el.dataset.wpId === currentId);
+      });
+    }
+  } else if (activeWallpaperTab === "operator") {
+    const opGrid = $("wallpaperGridOperator");
+    if (opGrid) {
+      if (!drawerRenderedTabs.has("operator")) {
+        opGrid.replaceChildren();
+        const snap = appState.snapshotsByUid?.[appState.selectedUid] || null;
+        const secUrls = buildSecretaryArtCandidates(snap);
+        for (const preset of WALLPAPER_PRESETS.filter((p) => p.group === "operator")) {
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = "wp-op-card";
+          btn.dataset.wpId = preset.id;
+
+          const avatar = document.createElement("img");
+          avatar.className = "wp-op-avatar";
+          avatar.src =
+            preset.id === "auto"
+              ? secUrls[0] || "https://torappu.prts.wiki/assets/char_arts/char_002_amiya_2.png"
+              : preset.url;
+          avatar.alt = preset.label;
+          avatar.loading = "lazy";
+          avatar.referrerPolicy = "no-referrer";
+
+          const name = document.createElement("span");
+          name.className = "wp-op-name";
+          name.textContent = preset.label;
+
+          btn.append(avatar, name);
+          btn.addEventListener("click", () => selectWallpaperPreset(preset.id));
+          opGrid.appendChild(btn);
+        }
+        drawerRenderedTabs.add("operator");
+      }
+      opGrid.querySelectorAll("[data-wp-id]").forEach((el) => {
+        el.classList.toggle("active", el.dataset.wpId === currentId);
+      });
+    }
+  }
+}
+
+async function hydrateCustomWallpaperFromDb() {
+  try {
+    const rec = await loadCustomWallpaperRecord();
+    if (!rec?.blob) return;
+    if (customBlobUrl) {
+      URL.revokeObjectURL(customBlobUrl);
+    }
+    customBlobUrl = URL.createObjectURL(rec.blob);
+    if (rec.name && !appState.settings.customWallpaperName) {
+      appState.settings.customWallpaperName = rec.name;
+    }
+    if (appState.settings.wallpaper === "custom") {
       syncWallpaperBackdrop();
-      $("wallpaperDrawer")?.classList.add("hidden");
-      $("btnWallpaper")?.classList.remove("active");
-    });
-    container.appendChild(btn);
+    }
+    renderWallpaperDrawer();
+  } catch {
+    // Ignore IndexedDB unavailability
   }
 }
 
@@ -576,7 +736,7 @@ function renderDiagnostics(snap, status) {
 function render() {
   showError(appState.lastError || "");
   $("apiBaseInput").value = appState.apiBase || "";
-  renderWallpaperOptions();
+  renderWallpaperDrawer();
   syncWallpaperBackdrop();
 
   const isConnected = Boolean(appState.demoMode || appState.auth?.cred);
@@ -677,6 +837,111 @@ function initEvents() {
     const drawer = $("wallpaperDrawer");
     const isHidden = drawer.classList.toggle("hidden");
     $("btnWallpaper").classList.toggle("active", !isHidden);
+    if (!isHidden) {
+      const curr = appState.settings.wallpaper || "return";
+      const preset = WALLPAPER_PRESETS.find((p) => p.id === curr);
+      if (curr === "custom") {
+        setActiveWallpaperTab("custom");
+      } else if (preset?.group === "operator") {
+        setActiveWallpaperTab("operator");
+      } else {
+        setActiveWallpaperTab(activeWallpaperTab);
+      }
+    }
+  });
+
+  $("btnCloseWallpaperDrawer")?.addEventListener("click", () => {
+    $("wallpaperDrawer")?.classList.add("hidden");
+    $("btnWallpaper")?.classList.remove("active");
+  });
+
+  $("btnRandomWallpaper")?.addEventListener("click", () => {
+    const nextId = pickRandomWallpaperId(appState.settings.wallpaper || "return");
+    const nextPreset = WALLPAPER_PRESETS.find((p) => p.id === nextId);
+    if (nextPreset?.group === "operator" || nextPreset?.group === "cg") {
+      setActiveWallpaperTab(nextPreset.group);
+    }
+    selectWallpaperPreset(nextId, { closeDrawer: false });
+  });
+
+  $("btnMinimalWallpaper")?.addEventListener("click", () => {
+    selectWallpaperPreset("none", { closeDrawer: false });
+  });
+
+  document.querySelectorAll(".wp-tab").forEach((tabBtn) => {
+    tabBtn.addEventListener("click", () => {
+      setActiveWallpaperTab(tabBtn.dataset.wpTab || "cg");
+    });
+  });
+
+  $("btnPickLocalWallpaper")?.addEventListener("click", () => {
+    $("customWallpaperFile")?.click();
+  });
+
+  $("customWallpaperFile")?.addEventListener("change", async (e) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+    try {
+      const prepared = await prepareWallpaperBlob(file);
+      const saved = await saveCustomWallpaperBlob(prepared, { name: file.name });
+      if (customBlobUrl) {
+        URL.revokeObjectURL(customBlobUrl);
+      }
+      customBlobUrl = URL.createObjectURL(prepared);
+      appState.settings.customWallpaperSource = "local";
+      appState.settings.customWallpaperName = file.name;
+      appState.settings.wallpaper = "custom";
+      savePersistedState();
+      syncWallpaperBackdrop();
+      renderWallpaperDrawer();
+      showInfo(saved ? "已设为自定义壁纸（仅存本地）" : "已预览自定义壁纸（当前浏览器限制本地持久化）");
+    } catch (err) {
+      showError(err?.message || "加载本地图片失败");
+    }
+  });
+
+  $("btnApplyCustomUrl")?.addEventListener("click", () => {
+    const url = ($("customWallpaperUrlInput")?.value || "").trim();
+    if (!/^https?:\/\//i.test(url)) {
+      showError("请输入以 http:// 或 https:// 开头的完整图片直链");
+      return;
+    }
+    showError("");
+    appState.settings.customWallpaperUrl = url;
+    appState.settings.customWallpaperSource = "url";
+    appState.settings.wallpaper = "custom";
+    savePersistedState();
+    syncWallpaperBackdrop();
+    renderWallpaperDrawer();
+    showInfo("已应用自定义图片链接");
+  });
+
+  $("btnClearCustomWallpaper")?.addEventListener("click", async () => {
+    await clearCustomWallpaperBlob();
+    if (customBlobUrl) {
+      URL.revokeObjectURL(customBlobUrl);
+      customBlobUrl = "";
+    }
+    appState.settings.customWallpaperUrl = "";
+    appState.settings.customWallpaperName = "";
+    appState.settings.customWallpaperSource = "";
+    if (appState.settings.wallpaper === "custom") {
+      appState.settings.wallpaper = "return";
+    }
+    savePersistedState();
+    syncWallpaperBackdrop();
+    renderWallpaperDrawer();
+    showInfo("已清除自定义壁纸");
+  });
+
+  $("wallpaperDimRange")?.addEventListener("input", (e) => {
+    appState.settings.wallpaperDim = Number(e.target.value);
+    applyWallpaperDim();
+  });
+
+  $("wallpaperDimRange")?.addEventListener("change", () => {
+    savePersistedState();
   });
 
   document.addEventListener("click", (e) => {
@@ -803,8 +1068,18 @@ function initEvents() {
   $("btnLogout").addEventListener("click", () => {
     stopPollTimer();
     const apiBase = appState.apiBase;
-    const wallpaper = appState.settings.wallpaper;
-    appState = { ...structuredClone(DEFAULT_STATE), apiBase, settings: { ...DEFAULT_SETTINGS, wallpaper } };
+    const preservedWallpaperSettings = {
+      wallpaper: appState.settings.wallpaper,
+      wallpaperDim: appState.settings.wallpaperDim,
+      customWallpaperUrl: appState.settings.customWallpaperUrl,
+      customWallpaperName: appState.settings.customWallpaperName,
+      customWallpaperSource: appState.settings.customWallpaperSource,
+    };
+    appState = {
+      ...structuredClone(DEFAULT_STATE),
+      apiBase,
+      settings: { ...DEFAULT_SETTINGS, ...preservedWallpaperSettings },
+    };
     savePersistedState();
     render();
     startQrLoginFlow();
@@ -854,6 +1129,7 @@ setupPwaInstallUi();
 initEvents();
 refreshAllStatuses();
 render();
+hydrateCustomWallpaperFromDb();
 
 if (appState.demoMode || appState.auth?.cred) {
   pollAllCharacters();

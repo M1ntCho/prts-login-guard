@@ -12,7 +12,7 @@
   <link rel="apple-touch-icon" href="/icons/icon-180.png" />
   <link rel="icon" type="image/png" href="/icons/icon-192.png" />
   <title>PRTS 顶号哨兵 · 明日方舟防顶号检测</title>
-  <link rel="stylesheet" href="/styles.css?v=6" />
+  <link rel="stylesheet" href="/styles.css?v=7" />
 </head>
 <body>
   <!-- Vivid Full-Bleed Wallpaper Stage -->
@@ -63,10 +63,49 @@
     <!-- Wallpaper Picker Drawer -->
     <div id="wallpaperDrawer" class="glass-card wallpaper-drawer hidden">
       <div class="drawer-head">
-        <span>选择背景壁纸（明日方舟 16:9 原画）</span>
-        <span class="muted small">即时切换 · 自动保存</span>
+        <span>选择背景壁纸</span>
+        <div class="drawer-actions">
+          <button id="btnRandomWallpaper" class="wp-mini-btn" type="button">随机一张</button>
+          <button id="btnMinimalWallpaper" class="wp-mini-btn" type="button">纯色极简</button>
+          <button id="btnCloseWallpaperDrawer" class="wp-mini-btn" type="button">收起</button>
+        </div>
       </div>
-      <div id="wallpaperOptions" class="wallpaper-options"></div>
+
+      <div class="wp-tabs" role="tablist">
+        <button class="wp-tab active" data-wp-tab="cg" type="button">官方剧情 CG (12)</button>
+        <button class="wp-tab" data-wp-tab="operator" type="button">PRTS 干员立绘 (15)</button>
+        <button class="wp-tab" data-wp-tab="custom" type="button">自定义壁纸</button>
+      </div>
+
+      <div id="wpPanelCg" class="wp-panel">
+        <div id="wallpaperGridCg" class="wp-thumb-grid"></div>
+      </div>
+
+      <div id="wpPanelOperator" class="wp-panel hidden">
+        <div id="wallpaperGridOperator" class="wp-operator-grid"></div>
+      </div>
+
+      <div id="wpPanelCustom" class="wp-panel wp-custom-panel hidden">
+        <input id="customWallpaperFile" type="file" accept="image/*" class="hidden" />
+        <div class="wp-custom-actions">
+          <button id="btnPickLocalWallpaper" class="btn btn-primary" type="button">从相册 / 电脑选图</button>
+          <button id="btnClearCustomWallpaper" class="btn btn-secondary hidden" type="button">清除自定义</button>
+          <span id="customWallpaperStatus" class="muted small">暂未设置自定义壁纸</span>
+        </div>
+        <div class="proxy-row">
+          <input id="customWallpaperUrlInput" type="url" placeholder="或粘贴任意网络图片直链 (https://...)" />
+          <button id="btnApplyCustomUrl" class="btn btn-secondary" type="button">应用链接</button>
+        </div>
+        <p class="muted tiny" style="margin: 8px 0 0;">
+          提示：P站（Pixiv）等站外图受国内网络和防盗链限制无法直连，保存原图到本地后点击「选图」即可设为壁纸，图片仅存于本机浏览器，不上传服务器。
+        </p>
+      </div>
+
+      <div class="wp-dim-row">
+        <span class="small muted">背景暗度遮罩</span>
+        <input id="wallpaperDimRange" type="range" min="0" max="65" step="1" value="16" />
+        <span id="wallpaperDimValue" class="tabular small">16%</span>
+      </div>
     </div>
 
     <!-- iOS Install Banner -->
@@ -260,6 +299,6 @@
     </footer>
   </div>
 
-  <script type="module" src="/app.js?v=6"></script>
+  <script type="module" src="/app.js?v=7"></script>
 </body>
 </html>
