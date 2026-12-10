@@ -117,14 +117,50 @@ function formatDateTime(unixSec) {
   return `${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")} ${formatClock(unixSec)}`;
 }
 
+function logoutAndStartQr() {
+  stopPollTimer();
+  const apiBase = appState.apiBase;
+  const preservedWallpaperSettings = {
+    wallpaper: appState.settings.wallpaper,
+    wallpaperDim: appState.settings.wallpaperDim,
+    glassStyle: appState.settings.glassStyle,
+    theme: appState.settings.theme,
+    customWallpaperUrl: appState.settings.customWallpaperUrl,
+    customWallpaperName: appState.settings.customWallpaperName,
+    customWallpaperSource: appState.settings.customWallpaperSource,
+  };
+  appState = {
+    ...structuredClone(DEFAULT_STATE),
+    apiBase,
+    settings: { ...DEFAULT_SETTINGS, ...preservedWallpaperSettings },
+  };
+  savePersistedState();
+  render();
+  startQrLoginFlow();
+}
+
 function showError(msg) {
   const el = $("errorBanner");
   if (!msg) {
     el.classList.add("hidden");
-    el.textContent = "";
+    el.replaceChildren();
     return;
   }
-  el.textContent = msg;
+  el.replaceChildren();
+  const textSpan = document.createElement("span");
+  textSpan.className = "banner-msg";
+  textSpan.textContent = msg;
+  el.appendChild(textSpan);
+
+  if ((msg.includes("过期") || msg.includes("重新扫码")) && appState.auth?.cred) {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "banner-action-btn";
+    btn.textContent = "立即重新扫码";
+    btn.addEventListener("click", () => logoutAndStartQr());
+    el.appendChild(btn);
+  }
+
   el.classList.remove("hidden");
 }
 
@@ -784,6 +820,8 @@ function renderDiagnostics(snap, status) {
     ["理智更新时间 (lastApAddTime)", snap?.ap?.lastApAddTime ? formatDateTime(snap.ap.lastApAddTime) : "--"],
     ["森空岛原始理智 (ap.current)", snap?.ap?.max ? `${snap.ap.current} / ${snap.ap.max}` : "--"],
     ["无人机更新 (labor.lastUpdateTime)", snap?.building?.labor?.lastUpdateTime ? formatDateTime(snap.building.labor.lastUpdateTime) : "--"],
+    ["公招刷新次数", snap?.building?.hire ? String(snap.building.hire.refreshCount) : "--"],
+    ["监测维度", "理智 / 经验 / 全基建 / 公招 / 保全 / 肉鸽 / 助理"],
     ["已采样次数 / 持续监测", `${status?.sampleCount ?? 0} 次 / ${status?.monitoredMinutes ?? 0} 分钟`],
   ];
 
@@ -1152,25 +1190,7 @@ function initEvents() {
   });
 
   $("btnLogout").addEventListener("click", () => {
-    stopPollTimer();
-    const apiBase = appState.apiBase;
-    const preservedWallpaperSettings = {
-      wallpaper: appState.settings.wallpaper,
-      wallpaperDim: appState.settings.wallpaperDim,
-      glassStyle: appState.settings.glassStyle,
-      theme: appState.settings.theme,
-      customWallpaperUrl: appState.settings.customWallpaperUrl,
-      customWallpaperName: appState.settings.customWallpaperName,
-      customWallpaperSource: appState.settings.customWallpaperSource,
-    };
-    appState = {
-      ...structuredClone(DEFAULT_STATE),
-      apiBase,
-      settings: { ...DEFAULT_SETTINGS, ...preservedWallpaperSettings },
-    };
-    savePersistedState();
-    render();
-    startQrLoginFlow();
+    logoutAndStartQr();
   });
 
   $("btnClearEvents").addEventListener("click", () => {

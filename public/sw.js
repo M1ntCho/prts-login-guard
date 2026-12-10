@@ -1,9 +1,9 @@
-const CACHE_NAME = "arkbeacon-pwa-v12";
+const CACHE_NAME = "arkbeacon-pwa-v13";
 const APP_SHELL = [
   "/",
-  "/styles.css?v=12",
-  "/app.bundle.js?v=12",
-  "/icons/logo.svg?v=12",
+  "/styles.css?v=13",
+  "/app.bundle.js?v=13",
+  "/icons/logo.svg?v=13",
   "/manifest.webmanifest",
 ];
 

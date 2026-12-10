@@ -304,13 +304,27 @@ function summarizeBuilding(building) {
     ? building.dormitories.map((d) => sortedCharIds(Array.isArray(d) ? d : d?.chars))
     : [];
 
+  const control = sortedCharIds(building.control?.chars);
+
+  const powers = Array.isArray(building.powers)
+    ? building.powers.map((p) => sortedCharIds(p?.chars))
+    : [];
+
   const meeting = building.meeting
     ? {
+        chars: sortedCharIds(building.meeting.chars),
         board: Array.isArray(building.meeting.clue?.board)
           ? [...building.meeting.clue.board].sort()
           : [],
         own: Number(building.meeting.clue?.own ?? 0),
         sharing: Boolean(building.meeting.clue?.sharing),
+      }
+    : null;
+
+  const hire = building.hire
+    ? {
+        chars: sortedCharIds(building.hire.chars),
+        refreshCount: Number(building.hire.refreshCount ?? 0),
       }
     : null;
 
@@ -330,13 +344,45 @@ function summarizeBuilding(building) {
     : null;
 
   return {
+    control,
+    powers,
     tradings,
     manufactures,
     dormitories,
     meeting,
+    hire,
     labor,
     training,
   };
+}
+
+function summarizeRogue(rogue) {
+  const records = rogue?.records;
+  if (!Array.isArray(records) || records.length === 0) return "";
+  return records
+    .map((r) => {
+      const bankVal =
+        typeof r?.bank === "object" && r.bank !== null
+          ? (r.bank.current ?? r.bank.count ?? JSON.stringify(r.bank))
+          : (r?.bank ?? "");
+      const hasCore =
+        r?.topicId !== undefined ||
+        bankVal !== "" ||
+        r?.relicCnt !== undefined ||
+        r?.clear !== undefined ||
+        r?.score !== undefined;
+      if (!hasCore) {
+        return JSON.stringify(r).slice(0, 120);
+      }
+      return [
+        r?.topicId ?? "",
+        bankVal,
+        r?.relicCnt ?? "",
+        r?.clear ?? "",
+        r?.score ?? "",
+      ].join(":");
+    })
+    .join("|");
 }
 
 function summarizeRecruit(recruit) {
@@ -404,6 +450,7 @@ function extractSnapshot(rawData, fetchedAtSec = Math.floor(Date.now() / 1000)) 
     },
     recruit: recruitList,
     building: summarizeBuilding(rawData?.building),
+    rogueFingerprint: summarizeRogue(rawData?.rogue),
   };
 }
 
@@ -473,18 +520,19 @@ function diffSnapshots(prev, curr) {
     const recoveryShiftedLater =
       currAp.completeRecoveryTime > 0 &&
       (prevAp.completeRecoveryTime === -1 ||
-        currAp.completeRecoveryTime - prevAp.completeRecoveryTime > 90);
+        currAp.completeRecoveryTime - prevAp.completeRecoveryTime > 60);
     const recoveryShiftedEarlier =
       prevAp.completeRecoveryTime > 0 &&
       currAp.completeRecoveryTime > 0 &&
       prevAp.completeRecoveryTime - currAp.completeRecoveryTime > 90;
 
-    if (apDeltaFromExpected <= -2 || recoveryShiftedLater) {
-      const spent = Math.max(1, expectedAp - currAp.current);
+    const apDecreased = currAp.current < prevAp.current || apDeltaFromExpected <= -1;
+    if (apDecreased || recoveryShiftedLater) {
+      const spent = apDecreased ? Math.max(1, expectedAp - currAp.current) : 0;
       events.push({
         type: "ap_spent",
         title: `理智消耗 ${prevAp.current} → ${currAp.current}`,
-        detail: spent >= 2 ? `约消耗 ${spent} 理智（疑似正在打关或扫荡）` : "理智回满时间延后（疑似消耗理智）",
+        detail: spent >= 1 ? `约消耗 ${spent} 理智（疑似正在打关或扫荡）` : "理智回满时间延后（疑似消耗理智）",
         confidence: "high",
         detectedAtSec,
       });
@@ -542,7 +590,7 @@ function diffSnapshots(prev, curr) {
     });
   }
 
-  // 5. Campaign (Annihilation) reward progression
+  // 5. Campaign (Annihilation) & Tower (保全派驻) reward progression
   if (curr.campaign.rewardCurrent > prev.campaign.rewardCurrent) {
     events.push({
       type: "campaign_progress",
@@ -553,9 +601,27 @@ function diffSnapshots(prev, curr) {
     });
   }
 
+  if (
+    (curr.tower?.rewardHigherCurrent ?? 0) > (prev.tower?.rewardHigherCurrent ?? 0) ||
+    (curr.tower?.rewardLowerCurrent ?? 0) > (prev.tower?.rewardLowerCurrent ?? 0)
+  ) {
+    events.push({
+      type: "tower_progress",
+      title: "保全派驻进度更新",
+      detail: "检测到保全派驻奖励进度增加",
+      confidence: "high",
+      detectedAtSec,
+    });
+  }
+
   // 6. Building / Base human actions
   if (prev.building && curr.building) {
     const rosterChanged =
+      (Array.isArray(prev.building.control) && !jsonEqual(prev.building.control, curr.building.control)) ||
+      (Array.isArray(prev.building.powers) && !jsonEqual(prev.building.powers, curr.building.powers)) ||
+      (Array.isArray(prev.building.meeting?.chars) &&
+        !jsonEqual(prev.building.meeting.chars, curr.building.meeting?.chars)) ||
+      (prev.building.hire && curr.building.hire && !jsonEqual(prev.building.hire.chars, curr.building.hire.chars)) ||
       !jsonEqual(
         prev.building.tradings.map((t) => t.chars),
         curr.building.tradings.map((t) => t.chars),
@@ -571,7 +637,24 @@ function diffSnapshots(prev, curr) {
       events.push({
         type: "building_roster",
         title: "基建排班调整",
-        detail: "检测到贸易站/制造站/宿舍/训练室干员入驻变动",
+        detail: "检测到控制中枢/发电站/贸易/制造/宿舍/训练室等干员入驻变动",
+        confidence: "high",
+        detectedAtSec,
+      });
+    }
+
+    if (
+      prev.building.manufactures.length > 0 &&
+      curr.building.manufactures.length === prev.building.manufactures.length &&
+      !jsonEqual(
+        prev.building.manufactures.map((m) => m.formulaId),
+        curr.building.manufactures.map((m) => m.formulaId),
+      )
+    ) {
+      events.push({
+        type: "building_formula",
+        title: "基建产线配方变更",
+        detail: "检测到制造站生产配方切换",
         confidence: "high",
         detectedAtSec,
       });
@@ -592,7 +675,27 @@ function diffSnapshots(prev, curr) {
       });
     }
 
-    if (!jsonEqual(prev.building.meeting, curr.building.meeting)) {
+    if (
+      prev.building.hire &&
+      curr.building.hire &&
+      curr.building.hire.refreshCount !== prev.building.hire.refreshCount
+    ) {
+      events.push({
+        type: "recruit_refresh",
+        title: "公招刷新标签",
+        detail: `公开招募刷新次数 ${prev.building.hire.refreshCount} → ${curr.building.hire.refreshCount}`,
+        confidence: "high",
+        detectedAtSec,
+      });
+    }
+
+    if (
+      prev.building.meeting &&
+      curr.building.meeting &&
+      (!jsonEqual(prev.building.meeting.board, curr.building.meeting.board) ||
+        prev.building.meeting.own !== curr.building.meeting.own ||
+        prev.building.meeting.sharing !== curr.building.meeting.sharing)
+    ) {
       events.push({
         type: "building_meeting",
         title: "会客室线索变动",
@@ -602,17 +705,33 @@ function diffSnapshots(prev, curr) {
       });
     }
 
+    let droneTriggered = false;
     if (
       prev.building.labor &&
       curr.building.labor &&
       prev.building.labor.value - curr.building.labor.value >= 5
     ) {
+      droneTriggered = true;
       const used = prev.building.labor.value - curr.building.labor.value;
       events.push({
         type: "building_drone",
         title: "基建使用无人机加速",
         detail: `无人机减少 ${used} 点`,
         confidence: "high",
+        detectedAtSec,
+      });
+    }
+
+    if (
+      !droneTriggered &&
+      prev.building.labor?.lastUpdateTime > 0 &&
+      curr.building.labor?.lastUpdateTime > prev.building.labor.lastUpdateTime
+    ) {
+      events.push({
+        type: "building_sync",
+        title: "基建状态同步更新",
+        detail: "检测到森空岛基建时间戳前移",
+        confidence: "medium",
         detectedAtSec,
       });
     }
@@ -645,6 +764,36 @@ function diffSnapshots(prev, curr) {
         detectedAtSec,
       });
     }
+  }
+
+  // 8. Secretary / skin change
+  if (
+    prev.secretary &&
+    curr.secretary &&
+    (curr.secretary !== prev.secretary || curr.secretarySkinId !== prev.secretarySkinId)
+  ) {
+    events.push({
+      type: "secretary_change",
+      title: "更换看板助理 / 时装",
+      detail: "检测到游戏内助理干员或立绘时装变动",
+      confidence: "high",
+      detectedAtSec,
+    });
+  }
+
+  // 9. Rogue (集成战略) progression
+  if (
+    prev.rogueFingerprint &&
+    curr.rogueFingerprint &&
+    curr.rogueFingerprint !== prev.rogueFingerprint
+  ) {
+    events.push({
+      type: "rogue_progress",
+      title: "集成战略进度更新",
+      detail: "检测到肉鸽收藏品、源石锭或结算记录变化",
+      confidence: "high",
+      detectedAtSec,
+    });
   }
 
   return events;
@@ -757,7 +906,7 @@ function evaluateStatus({
       label: "观察中 · 刚启动监测",
       summary: `森空岛上次登录记录为 ${idleMinutes} 分钟前（已采样 ${sampleCount} 次）`,
       advice:
-        "若对方当时上号后一直未退出，lastOnlineTs 不会持续刷新。请保持后台监测 3～5 分钟确认理智/基建无变动后再上号。",
+        "森空岛对消耗理智/打关同步较快（1～3 分钟），纯清基建/公招可能延迟 10～30 分钟。请保持监测 3～5 分钟确认无异动后再上号。",
       idleMinutes,
       monitoredMinutes,
       sampleCount,
@@ -772,7 +921,8 @@ function evaluateStatus({
     badgeColor: "#10b981",
     label: "低风险 · 大概率空闲",
     summary: `距上次登录/活动已过 ${idleMinutes} 分钟（已连续静置监测 ${monitoredMinutes} 分钟）`,
-    advice: "已超过设定静置阈值且持续监测无变动，大概率已下线，可以尝试登录（极端情况建议仍先问一句）。",
+    advice:
+      "已超过设定静置阈值且持续监测无变动。注：消耗理智/打关通常 1～3 分钟可感知，纯基建/公招受森空岛缓存影响可能延迟 10～30 分钟，重要情况建议先问一句。",
     idleMinutes,
     monitoredMinutes,
     sampleCount,
@@ -1784,7 +1934,7 @@ async function signedProxyGet(
   if (allowRefresh && (err.needRefresh || err.needRelogin) && auth.cred) {
     try {
       const nextToken = await refreshSignToken(base, auth.cred, fetchImpl);
-      return signedProxyGet(
+      return await signedProxyGet(
         base,
         proxyPath,
         upstreamSignPath,
@@ -2494,14 +2644,50 @@ function formatDateTime(unixSec) {
   return `${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")} ${formatClock(unixSec)}`;
 }
 
+function logoutAndStartQr() {
+  stopPollTimer();
+  const apiBase = appState.apiBase;
+  const preservedWallpaperSettings = {
+    wallpaper: appState.settings.wallpaper,
+    wallpaperDim: appState.settings.wallpaperDim,
+    glassStyle: appState.settings.glassStyle,
+    theme: appState.settings.theme,
+    customWallpaperUrl: appState.settings.customWallpaperUrl,
+    customWallpaperName: appState.settings.customWallpaperName,
+    customWallpaperSource: appState.settings.customWallpaperSource,
+  };
+  appState = {
+    ...structuredClone(DEFAULT_STATE),
+    apiBase,
+    settings: { ...DEFAULT_SETTINGS, ...preservedWallpaperSettings },
+  };
+  savePersistedState();
+  render();
+  startQrLoginFlow();
+}
+
 function showError(msg) {
   const el = $("errorBanner");
   if (!msg) {
     el.classList.add("hidden");
-    el.textContent = "";
+    el.replaceChildren();
     return;
   }
-  el.textContent = msg;
+  el.replaceChildren();
+  const textSpan = document.createElement("span");
+  textSpan.className = "banner-msg";
+  textSpan.textContent = msg;
+  el.appendChild(textSpan);
+
+  if ((msg.includes("过期") || msg.includes("重新扫码")) && appState.auth?.cred) {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "banner-action-btn";
+    btn.textContent = "立即重新扫码";
+    btn.addEventListener("click", () => logoutAndStartQr());
+    el.appendChild(btn);
+  }
+
   el.classList.remove("hidden");
 }
 
@@ -3161,6 +3347,8 @@ function renderDiagnostics(snap, status) {
     ["理智更新时间 (lastApAddTime)", snap?.ap?.lastApAddTime ? formatDateTime(snap.ap.lastApAddTime) : "--"],
     ["森空岛原始理智 (ap.current)", snap?.ap?.max ? `${snap.ap.current} / ${snap.ap.max}` : "--"],
     ["无人机更新 (labor.lastUpdateTime)", snap?.building?.labor?.lastUpdateTime ? formatDateTime(snap.building.labor.lastUpdateTime) : "--"],
+    ["公招刷新次数", snap?.building?.hire ? String(snap.building.hire.refreshCount) : "--"],
+    ["监测维度", "理智 / 经验 / 全基建 / 公招 / 保全 / 肉鸽 / 助理"],
     ["已采样次数 / 持续监测", `${status?.sampleCount ?? 0} 次 / ${status?.monitoredMinutes ?? 0} 分钟`],
   ];
 
@@ -3529,25 +3717,7 @@ function initEvents() {
   });
 
   $("btnLogout").addEventListener("click", () => {
-    stopPollTimer();
-    const apiBase = appState.apiBase;
-    const preservedWallpaperSettings = {
-      wallpaper: appState.settings.wallpaper,
-      wallpaperDim: appState.settings.wallpaperDim,
-      glassStyle: appState.settings.glassStyle,
-      theme: appState.settings.theme,
-      customWallpaperUrl: appState.settings.customWallpaperUrl,
-      customWallpaperName: appState.settings.customWallpaperName,
-      customWallpaperSource: appState.settings.customWallpaperSource,
-    };
-    appState = {
-      ...structuredClone(DEFAULT_STATE),
-      apiBase,
-      settings: { ...DEFAULT_SETTINGS, ...preservedWallpaperSettings },
-    };
-    savePersistedState();
-    render();
-    startQrLoginFlow();
+    logoutAndStartQr();
   });
 
   $("btnClearEvents").addEventListener("click", () => {

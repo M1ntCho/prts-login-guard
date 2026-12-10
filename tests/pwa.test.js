@@ -16,6 +16,7 @@ import {
   checkScanStatus,
   computeSklandSign,
   createScanLoginSession,
+  fetchPlayerInfo,
   parseArknightsBindings,
   parseManualAuthInput,
 } from "../public/core/skland-client.js";
@@ -306,10 +307,156 @@ test("app.bundle.js bundles all core modules cleanly and index.html + sw.js matc
   }
 
   const html = fs.readFileSync(htmlPath, "utf8");
-  assert.ok(html.includes('/app.bundle.js?v=12'));
-  assert.ok(html.includes('/styles.css?v=12'));
+  assert.ok(html.includes('/app.bundle.js?v=13'));
+  assert.ok(html.includes('/styles.css?v=13'));
 
   const swText = fs.readFileSync(swPath, "utf8");
-  assert.ok(swText.includes('"/app.bundle.js?v=12"'));
-  assert.ok(swText.includes('"/styles.css?v=12"'));
+  assert.ok(swText.includes('"/app.bundle.js?v=13"'));
+  assert.ok(swText.includes('"/styles.css?v=13"'));
+});
+
+test("fetchPlayerInfo falls back to loginWithHgToken when refreshSignToken retry still fails 401", async () => {
+  const calls = [];
+  const res = await fetchPlayerInfo(
+    "",
+    { cred: "old-cred", signToken: "old-sig", hgToken: "hg-tok-valid" },
+    "1001",
+    async (url, init) => {
+      calls.push({ url, headers: init?.headers || {}, body: init?.body || "" });
+      if (url === "/api/skland/player_info?uid=1001") {
+        if (init.headers.cred === "new-cred") {
+          return {
+            ok: true,
+            status: 200,
+            async text() {
+              return JSON.stringify({ code: 0, data: { currentTs: 1765305100 } });
+            },
+          };
+        }
+        return {
+          ok: false,
+          status: 401,
+          async text() {
+            return JSON.stringify({ code: 10000, message: "token expired" });
+          },
+        };
+      }
+      if (url === "/api/skland/refresh") {
+        return {
+          ok: true,
+          status: 200,
+          async text() {
+            return JSON.stringify({ code: 0, data: { token: "refreshed-sig" } });
+          },
+        };
+      }
+      if (url === "/api/hg/grant") {
+        return {
+          ok: true,
+          status: 200,
+          async text() {
+            return JSON.stringify({ status: 0, data: { code: "oauth-code-1" } });
+          },
+        };
+      }
+      if (url === "/api/skland/generate_cred") {
+        return {
+          ok: true,
+          status: 200,
+          async text() {
+            return JSON.stringify({
+              code: 0,
+              data: { cred: "new-cred", token: "new-sig", userId: "u1" },
+            });
+          },
+        };
+      }
+      throw new Error(`Unexpected URL: ${url}`);
+    },
+  );
+
+  assert.equal(res.data.currentTs, 1765305100);
+  assert.equal(res.updatedCred, "new-cred");
+  assert.equal(res.updatedSignToken, "new-sig");
+  assert.deepEqual(
+    calls.map((c) => c.url),
+    [
+      "/api/skland/player_info?uid=1001",
+      "/api/skland/refresh",
+      "/api/skland/player_info?uid=1001",
+      "/api/hg/grant",
+      "/api/skland/generate_cred",
+      "/api/skland/player_info?uid=1001",
+    ],
+  );
+});
+
+test("detector v13 catches 1-AP spend, tower, full building rooms, recruit refresh, labor sync, secretary, and rogue", () => {
+  const now = 1765305000;
+  const baseRaw = {
+    currentTs: now,
+    status: {
+      uid: "1001",
+      name: "Dr",
+      level: 120,
+      exp: 500,
+      lastOnlineTs: now - 3600,
+      secretary: { charId: "char_002_amiya", skinId: "skin_1" },
+      ap: { current: 100, max: 135, lastApAddTime: now, completeRecoveryTime: now + 35 * 360 },
+    },
+    tower: { reward: { higherItem: { current: 1 }, lowerItem: { current: 5 } } },
+    recruit: [{ state: 1, startTs: 0, finishTs: 0 }],
+    building: {
+      control: { chars: [{ charId: "char_002_amiya" }] },
+      powers: [{ chars: [{ charId: "char_136_hsguma" }] }],
+      tradings: [{ chars: [{ charId: "char_102_texas" }], stock: [1] }],
+      manufactures: [{ chars: [{ charId: "char_285_medic2" }], complete: 4, formulaId: "1" }],
+      dormitories: [{ chars: [{ charId: "char_103_angel" }] }],
+      meeting: { chars: [{ charId: "char_115_headbr" }], clue: { board: ["1"], own: 2, sharing: false } },
+      hire: { chars: [{ charId: "char_290_vigna" }], refreshCount: 2 },
+      labor: { value: 150, maxValue: 200, lastUpdateTime: now - 600 },
+      training: { trainee: { charId: "" }, trainer: { charId: "" } },
+    },
+    rogue: {
+      records: [{ topicId: "rogue_3", bank: { current: 120 }, relicCnt: 18, clear: 2, score: 650 }],
+    },
+  };
+
+  const snap1 = extractSnapshot(baseRaw, now);
+
+  // 1. Passive natural recovery (+1 AP after 360s) still yields 0 events
+  const passiveRaw = structuredClone(baseRaw);
+  passiveRaw.status.ap.current = 101;
+  passiveRaw.status.ap.lastApAddTime = now + 360;
+  const snapPassive = extractSnapshot(passiveRaw, now + 360);
+  assert.equal(diffSnapshots(snap1, snapPassive).length, 0);
+
+  // 2. 1-AP spend + tower + control/powers/hire + formula + labor sync + secretary + rogue
+  const activeRaw = structuredClone(baseRaw);
+  activeRaw.status.ap.current = 99;
+  activeRaw.status.ap.completeRecoveryTime = now + 36 * 360;
+  activeRaw.tower.reward.higherItem.current = 2;
+  activeRaw.building.control.chars = [{ charId: "char_003_kalts" }];
+  activeRaw.building.manufactures[0].formulaId = "2";
+  activeRaw.building.hire.refreshCount = 3;
+  activeRaw.building.labor.lastUpdateTime = now + 60;
+  activeRaw.status.secretary.skinId = "skin_2";
+  activeRaw.rogue.records[0].score = 980;
+
+  const snapActive = extractSnapshot(activeRaw, now + 60);
+  const events = diffSnapshots(snap1, snapActive);
+  const types = new Set(events.map((e) => e.type));
+
+  for (const expectedType of [
+    "ap_spent",
+    "tower_progress",
+    "building_roster",
+    "building_formula",
+    "recruit_refresh",
+    "building_sync",
+    "secretary_change",
+    "rogue_progress",
+  ]) {
+    assert.ok(types.has(expectedType), `Missing event type ${expectedType}`);
+  }
 });

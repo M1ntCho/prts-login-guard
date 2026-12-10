@@ -642,14 +642,52 @@ body {
 }
 
 .error-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
   border-color: rgba(239, 68, 68, 0.6);
   background: rgba(127, 29, 29, 0.72);
   color: #fecaca;
 }
 
+.banner-msg {
+  flex: 1;
+  min-width: 180px;
+}
+
+.banner-action-btn {
+  border: 1px solid rgba(254, 202, 202, 0.5);
+  background: rgba(255, 255, 255, 0.16);
+  color: #fff;
+  border-radius: 999px;
+  padding: 5px 12px;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition: background 0.15s ease;
+}
+
+.banner-action-btn:hover {
+  background: rgba(255, 255, 255, 0.26);
+}
+
 :root[data-theme="light"] .error-banner {
   background: rgba(254, 226, 226, 0.85);
   color: #991b1b;
+}
+
+:root[data-theme="light"] .banner-action-btn {
+  border-color: rgba(185, 28, 28, 0.38);
+  background: rgba(220, 38, 38, 0.12);
+  color: #991b1b;
+}
+
+:root[data-theme="light"] .banner-action-btn:hover {
+  background: rgba(220, 38, 38, 0.22);
 }
 
 .info-banner {

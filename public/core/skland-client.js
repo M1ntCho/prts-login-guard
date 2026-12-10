@@ -347,7 +347,7 @@ async function signedProxyGet(
   if (allowRefresh && (err.needRefresh || err.needRelogin) && auth.cred) {
     try {
       const nextToken = await refreshSignToken(base, auth.cred, fetchImpl);
-      return signedProxyGet(
+      return await signedProxyGet(
         base,
         proxyPath,
         upstreamSignPath,
