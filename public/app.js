@@ -1,5 +1,5 @@
 import { applyDemoSimulation, createDemoState } from "/core/demo-data.js";
-import { diffSnapshots, evaluateStatus, extractSnapshot } from "/core/detector.js?v=4";
+import { diffSnapshots, evaluateStatus, extractSnapshot } from "/core/detector.js?v=5";
 import { renderQrSvg } from "/core/qrcode.js";
 import {
   checkScanStatus,
@@ -10,8 +10,12 @@ import {
   loginWithHgToken,
   parseManualAuthInput,
   refreshSignToken,
-} from "/core/skland-client.js?v=4";
-import { WALLPAPER_PRESETS, resolveWallpaperCandidates } from "/core/wallpapers.js?v=4";
+} from "/core/skland-client.js?v=5";
+import {
+  BANNER_SLIDES,
+  WALLPAPER_PRESETS,
+  resolveWallpaperCandidates,
+} from "/core/wallpapers.js?v=5";
 
 const STORAGE_KEY = "PRTS_GUARD_PWA_STATE_V1";
 const MAX_EVENTS = 50;
@@ -23,7 +27,7 @@ const DEFAULT_SETTINGS = {
   cautionWindowMin: 30,
   notifyOnIdle: false,
   notifyOnActivity: true,
-  wallpaper: "auto",
+  wallpaper: "return",
 };
 
 const DEFAULT_STATE = {
@@ -49,9 +53,12 @@ const $ = (id) => document.getElementById(id);
 let appState = loadPersistedState();
 let pollTimerId = null;
 let qrTimerId = null;
+let bannerTimerId = null;
 let activeScanId = "";
 let deferredInstallPrompt = null;
 let isPolling = false;
+let activeTab = "home";
+let bannerIndex = 0;
 let activeArtKey = "";
 let activeArtCandidates = [];
 let activeArtIdx = 0;
@@ -78,7 +85,7 @@ function savePersistedState() {
   try {
     window.localStorage.setItem(STORAGE_KEY, JSON.stringify(appState));
   } catch {
-    // Ignore storage quota issues
+    // Ignore storage quota errors
   }
 }
 
@@ -134,7 +141,7 @@ function playGentleChime() {
     osc.start();
     osc.stop(ctx.currentTime + 0.36);
   } catch {
-    // Ignore audio blocked errors
+    // Ignore audio errors
   }
 }
 
@@ -145,7 +152,7 @@ function notifyUser(title, body) {
       new Notification(title, { body, icon: "/icons/icon-192.png" });
       return;
     } catch {
-      // Fallback to banner
+      // Fallback
     }
   }
   showInfo(`${title}：${body}`);
@@ -228,7 +235,7 @@ async function completeLoginWithAuthSession({ cred, signToken, hgToken }) {
   appState.demoMode = false;
   appState.lastError = "";
   savePersistedState();
-  await pollAllCharacters({ forceRefreshBindings: true });
+  await pollAllCharacters({ forceRefreshBindings: true, manual: true });
   startPollTimer();
 }
 
@@ -430,9 +437,111 @@ async function pollAllCharacters({ forceRefreshBindings = false, manual = false 
   }
 }
 
+function syncWallpaperBackdrop() {
+  const img = $("bgArtImg");
+  if (!img) return;
+
+  const presetId = appState.settings.wallpaper || "return";
+  const candidates = resolveWallpaperCandidates(presetId);
+  const nextKey = candidates.join("|");
+  if (nextKey === activeArtKey) {
+    return;
+  }
+
+  activeArtKey = nextKey;
+  activeArtCandidates = candidates;
+  activeArtIdx = 0;
+
+  if (!candidates.length) {
+    img.classList.remove("loaded");
+    img.removeAttribute("src");
+    return;
+  }
+
+  img.classList.remove("loaded");
+  img.src = candidates[0];
+}
+
+function renderWallpaperOptions() {
+  const container = $("wallpaperOptions");
+  if (!container) return;
+  container.replaceChildren();
+  const currentId = appState.settings.wallpaper || "return";
+  const effectiveId = WALLPAPER_PRESETS.some((p) => p.id === currentId) ? currentId : "return";
+
+  for (const preset of WALLPAPER_PRESETS) {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = `wp-chip${preset.id === effectiveId ? " active" : ""}`;
+    btn.textContent = preset.label;
+    btn.addEventListener("click", () => {
+      appState.settings.wallpaper = preset.id;
+      savePersistedState();
+      renderWallpaperOptions();
+      syncWallpaperBackdrop();
+      $("wallpaperDrawer")?.classList.add("hidden");
+      $("btnWallpaper")?.classList.remove("active");
+    });
+    container.appendChild(btn);
+  }
+}
+
+function renderHeroBanner() {
+  const slide = BANNER_SLIDES[bannerIndex % BANNER_SLIDES.length];
+  const img = $("bannerImg");
+  if (img && img.getAttribute("src") !== slide.imageUrl) {
+    img.src = slide.imageUrl;
+  }
+  const badge = $("bannerBadge");
+  badge.textContent = slide.badge;
+  badge.className = `banner-badge ${slide.badgeTone}`;
+  $("bannerTitle").textContent = slide.title;
+  $("bannerDesc").textContent = slide.desc;
+
+  const dotsWrap = $("bannerDots");
+  dotsWrap.replaceChildren();
+  BANNER_SLIDES.forEach((_, idx) => {
+    const dot = document.createElement("button");
+    dot.type = "button";
+    dot.className = `banner-dot${idx === bannerIndex ? " active" : ""}`;
+    dot.setAttribute("aria-label", `第 ${idx + 1} 张`);
+    dot.addEventListener("click", () => {
+      bannerIndex = idx;
+      renderHeroBanner();
+      resetBannerTimer();
+    });
+    dotsWrap.appendChild(dot);
+  });
+}
+
+function resetBannerTimer() {
+  if (bannerTimerId) clearInterval(bannerTimerId);
+  bannerTimerId = setInterval(() => {
+    if (document.visibilityState === "visible") {
+      bannerIndex = (bannerIndex + 1) % BANNER_SLIDES.length;
+      renderHeroBanner();
+    }
+  }, 8000);
+}
+
+function switchTab(tabName) {
+  activeTab = tabName;
+  document.querySelectorAll(".nav-tab").forEach((el) => {
+    el.classList.toggle("active", el.dataset.tab === tabName);
+  });
+  $("tabHome").classList.toggle("hidden", tabName !== "home");
+  $("tabLogs").classList.toggle("hidden", tabName !== "logs");
+  $("tabGuide").classList.toggle("hidden", tabName !== "guide");
+}
+
 function renderCharacters() {
   const container = $("charList");
   container.replaceChildren();
+  if (appState.characters.length <= 1) {
+    container.classList.add("hidden");
+    return;
+  }
+  container.classList.remove("hidden");
 
   for (const ch of appState.characters) {
     const btn = document.createElement("button");
@@ -464,14 +573,14 @@ function renderCharacters() {
   }
 }
 
-function renderTimeline(events) {
-  const list = $("timelineList");
-  list.replaceChildren();
+function fillTimelineContainer(container, events) {
+  if (!container) return;
+  container.replaceChildren();
   if (!events || events.length === 0) {
     const empty = document.createElement("div");
     empty.className = "timeline-empty";
     empty.textContent = "暂无记录到的异动痕迹（持续静置中）";
-    list.appendChild(empty);
+    container.appendChild(empty);
     return;
   }
 
@@ -493,12 +602,13 @@ function renderTimeline(events) {
 
     body.append(titleEl, detailEl);
     row.append(timeEl, body);
-    list.appendChild(row);
+    container.appendChild(row);
   }
 }
 
 function renderDiagnostics(snap, status) {
   const grid = $("diagGrid");
+  if (!grid) return;
   grid.replaceChildren();
   const rows = [
     ["服务端时间 (currentTs)", snap?.serverCurrentTs ? formatDateTime(snap.serverCurrentTs) : "--"],
@@ -520,76 +630,20 @@ function renderDiagnostics(snap, status) {
   }
 }
 
-function syncWallpaperBackdrop(snapshot, statusLevel) {
-  const bodyClasses = ["level-ACTIVE", "level-CAUTION", "level-IDLE"];
-  document.body.classList.remove(...bodyClasses);
-  if (statusLevel === "ACTIVE" || statusLevel === "CAUTION" || statusLevel === "IDLE") {
-    document.body.classList.add(`level-${statusLevel}`);
-  }
-
-  const img = $("bgArtImg");
-  if (!img) return;
-
-  const presetId = appState.settings.wallpaper || "auto";
-  const candidates = resolveWallpaperCandidates(presetId, snapshot);
-  const nextKey = candidates.join("|");
-  if (nextKey === activeArtKey) {
-    return;
-  }
-
-  activeArtKey = nextKey;
-  activeArtCandidates = candidates;
-  activeArtIdx = 0;
-
-  if (!candidates.length) {
-    img.classList.remove("loaded");
-    img.removeAttribute("src");
-    return;
-  }
-
-  img.classList.remove("loaded");
-  img.src = candidates[0];
-}
-
-function renderWallpaperOptions() {
-  const container = $("wallpaperOptions");
-  if (!container) return;
-  container.replaceChildren();
-  const currentId = appState.settings.wallpaper || "auto";
-
-  for (const preset of WALLPAPER_PRESETS) {
-    const btn = document.createElement("button");
-    btn.type = "button";
-    btn.className = `wp-chip${preset.id === currentId ? " active" : ""}`;
-    btn.textContent = preset.label;
-    btn.addEventListener("click", () => {
-      appState.settings.wallpaper = preset.id;
-      savePersistedState();
-      renderWallpaperOptions();
-      const uid = appState.selectedUid;
-      const snap = uid ? appState.snapshotsByUid?.[uid] || null : null;
-      const level = uid ? appState.statusByUid?.[uid]?.level : "";
-      syncWallpaperBackdrop(snap, level);
-      $("wallpaperDrawer")?.classList.add("hidden");
-      $("btnWallpaper")?.classList.remove("active");
-    });
-    container.appendChild(btn);
-  }
-}
-
 function render() {
   showError(appState.lastError || "");
   $("apiBaseInput").value = appState.apiBase || "";
+  renderWallpaperOptions();
+  syncWallpaperBackdrop();
 
   const isConnected = Boolean(appState.demoMode || appState.auth?.cred);
   $("authView").classList.toggle("hidden", isConnected);
   $("dashView").classList.toggle("hidden", !isConnected);
   $("btnRefresh").classList.toggle("hidden", !isConnected);
   $("btnLogout").classList.toggle("hidden", !isConnected);
-  renderWallpaperOptions();
 
   if (!isConnected) {
-    syncWallpaperBackdrop(null, "");
+    $("userAvatarBadge").textContent = "PR";
     return;
   }
 
@@ -597,29 +651,57 @@ function render() {
   renderCharacters();
 
   const uid = appState.selectedUid;
+  const ch = appState.characters.find((c) => c.uid === uid);
   const status = appState.statusByUid?.[uid];
   const snap = appState.snapshotsByUid?.[uid] || null;
-  syncWallpaperBackdrop(snap, status?.level || "");
-  $("statusCard").className = `card status-card status-${status?.level || "UNKNOWN"}`;
+
+  $("userAvatarBadge").textContent = (ch?.nickName || "DR").slice(0, 2);
+  $("cardCharTitle").textContent = ch?.nickName || `UID ${uid}`;
+  const serverTag = $("cardServerTag");
+  serverTag.textContent = ch?.serverLabel || "官服";
+  serverTag.className = `server-tag ${ch?.serverType === "bilibili" ? "server-bilibili" : "server-official"}`;
+
+  $("statusCard").className = `glass-card metric-card status-${status?.level || "UNKNOWN"}`;
   $("statusLabel").textContent = status?.label || "尚未采样";
   $("statusSummary").textContent = status?.summary || "等待首次数据同步";
   $("statusAdvice").textContent = status?.advice || "";
-  $("lastPollText").textContent = appState.lastPollAt ? `同步于 ${formatClock(appState.lastPollAt)}` : "尚未同步";
+  $("lastPollText").textContent = appState.lastPollAt ? `同步 ${formatClock(appState.lastPollAt)}` : "--";
 
+  // Metric 2: Sanity Progress
   const ap = status?.estimatedAp;
+  const apPct = ap?.max ? Math.min(100, Math.round((ap.current / ap.max) * 100)) : 0;
   $("metricAp").textContent = ap?.max ? `${ap.current} / ${ap.max}` : "-- / --";
-  $("metricLastTime").textContent = formatDateTime(status?.effectiveLastActivityTs);
+  $("apPct").textContent = `${apPct}%`;
+  const apBar = $("apProgressBar");
+  apBar.style.width = `${apPct}%`;
+  apBar.className = `progress-fill ${apPct >= 90 ? "amber" : "green"}`;
+
+  // Metric 3: Idle Safety Progress
+  const threshold = Number(appState.settings.cautionWindowMin || 30);
+  const idleMin = status?.idleMinutes;
+  const idlePct =
+    idleMin !== null && idleMin !== undefined
+      ? Math.min(100, Math.round((idleMin / threshold) * 100))
+      : 0;
   $("metricIdleMin").textContent =
-    status?.idleMinutes !== null && status?.idleMinutes !== undefined
-      ? `${status.idleMinutes} 分钟`
-      : "--";
+    idleMin !== null && idleMin !== undefined ? `${idleMin} 分钟` : "--";
+  $("idleThresholdText").textContent = `距 ${threshold}m 绿灯`;
+  $("idlePct").textContent = `${idlePct}%`;
+  const idleBar = $("idleProgressBar");
+  idleBar.style.width = `${idlePct}%`;
+  idleBar.className = `progress-fill ${status?.level === "IDLE" ? "green" : status?.level === "CAUTION" ? "amber" : "indigo"}`;
+  $("metricLastTime").textContent = status?.effectiveLastActivityTs
+    ? `活跃 ${formatClock(status.effectiveLastActivityTs)}`
+    : "--";
 
   $("chkNotifyIdle").checked = Boolean(appState.settings.notifyOnIdle);
   $("chkNotifyActivity").checked = Boolean(appState.settings.notifyOnActivity);
   $("selPollInterval").value = String(appState.settings.pollIntervalMin || 1);
-  $("selCautionWindow").value = String(appState.settings.cautionWindowMin || 30);
+  $("selCautionWindow").value = String(threshold);
 
-  renderTimeline(appState.eventsByUid?.[uid] || []);
+  const events = appState.eventsByUid?.[uid] || [];
+  fillTimelineContainer($("timelineList"), events);
+  fillTimelineContainer($("timelineListFull"), events);
   renderDiagnostics(snap, status);
 }
 
@@ -657,6 +739,53 @@ function setupPwaInstallUi() {
 }
 
 function initEvents() {
+  document.querySelectorAll(".nav-tab").forEach((btn) => {
+    btn.addEventListener("click", () => switchTab(btn.dataset.tab));
+  });
+
+  $("btnBannerPrev").addEventListener("click", () => {
+    bannerIndex = (bannerIndex - 1 + BANNER_SLIDES.length) % BANNER_SLIDES.length;
+    renderHeroBanner();
+    resetBannerTimer();
+  });
+
+  $("btnBannerNext").addEventListener("click", () => {
+    bannerIndex = (bannerIndex + 1) % BANNER_SLIDES.length;
+    renderHeroBanner();
+    resetBannerTimer();
+  });
+
+  const bgImg = $("bgArtImg");
+  if (bgImg) {
+    bgImg.addEventListener("load", () => {
+      bgImg.classList.add("loaded");
+    });
+    bgImg.addEventListener("error", () => {
+      activeArtIdx += 1;
+      if (activeArtIdx < activeArtCandidates.length) {
+        bgImg.src = activeArtCandidates[activeArtIdx];
+      } else {
+        bgImg.classList.remove("loaded");
+      }
+    });
+  }
+
+  $("btnWallpaper")?.addEventListener("click", (e) => {
+    e.stopPropagation();
+    const drawer = $("wallpaperDrawer");
+    const isHidden = drawer.classList.toggle("hidden");
+    $("btnWallpaper").classList.toggle("active", !isHidden);
+  });
+
+  document.addEventListener("click", (e) => {
+    const drawer = $("wallpaperDrawer");
+    const btn = $("btnWallpaper");
+    if (drawer && !drawer.classList.contains("hidden") && !drawer.contains(e.target) && !btn?.contains(e.target)) {
+      drawer.classList.add("hidden");
+      btn?.classList.remove("active");
+    }
+  });
+
   $("btnRefreshQr").addEventListener("click", () => {
     showError("");
     startQrLoginFlow();
@@ -691,7 +820,7 @@ function initEvents() {
     appState.lastError = "";
     savePersistedState();
     if (appState.auth?.cred) {
-      await pollAllCharacters();
+      await pollAllCharacters({ forceRefreshBindings: true, manual: true });
       startPollTimer();
     } else {
       stopPollTimer();
@@ -762,60 +891,36 @@ function initEvents() {
     }
   });
 
-  const bgImg = $("bgArtImg");
-  if (bgImg) {
-    bgImg.addEventListener("load", () => {
-      bgImg.classList.add("loaded");
-    });
-    bgImg.addEventListener("error", () => {
-      activeArtIdx += 1;
-      if (activeArtIdx < activeArtCandidates.length) {
-        bgImg.src = activeArtCandidates[activeArtIdx];
-      } else {
-        bgImg.classList.remove("loaded");
-      }
-    });
-  }
-
-  $("btnWallpaper")?.addEventListener("click", (e) => {
-    e.stopPropagation();
-    const drawer = $("wallpaperDrawer");
-    const isHidden = drawer.classList.toggle("hidden");
-    $("btnWallpaper").classList.toggle("active", !isHidden);
-  });
-
-  document.addEventListener("click", (e) => {
-    const drawer = $("wallpaperDrawer");
-    const btn = $("btnWallpaper");
-    if (drawer && !drawer.classList.contains("hidden") && !drawer.contains(e.target) && !btn?.contains(e.target)) {
-      drawer.classList.add("hidden");
-      btn?.classList.remove("active");
-    }
-  });
-
-  $("btnRefresh").addEventListener("click", async () => {
+  const handleManualRefresh = async () => {
     const elapsedMs = await pollAllCharacters({ manual: true });
     if (elapsedMs > 0 && !appState.lastError) {
       showInfo(`已同步最新数据（${(elapsedMs / 1000).toFixed(1)}s）`);
     }
-  });
+  };
+
+  $("btnRefresh").addEventListener("click", handleManualRefresh);
+  $("btnCardRefresh").addEventListener("click", handleManualRefresh);
+  $("btnCardLogs").addEventListener("click", () => switchTab("logs"));
 
   $("btnLogout").addEventListener("click", () => {
     stopPollTimer();
     const apiBase = appState.apiBase;
-    appState = { ...structuredClone(DEFAULT_STATE), apiBase };
+    const wallpaper = appState.settings.wallpaper;
+    appState = { ...structuredClone(DEFAULT_STATE), apiBase, settings: { ...DEFAULT_SETTINGS, wallpaper } };
     savePersistedState();
     render();
     startQrLoginFlow();
   });
 
-  $("btnClearEvents").addEventListener("click", () => {
+  const clearEvents = () => {
     if (appState.selectedUid) {
       appState.eventsByUid[appState.selectedUid] = [];
       savePersistedState();
       render();
     }
-  });
+  };
+  $("btnClearEvents").addEventListener("click", clearEvents);
+  $("btnClearEventsFull").addEventListener("click", clearEvents);
 
   $("chkNotifyIdle").addEventListener("change", async (e) => {
     appState.settings.notifyOnIdle = e.target.checked;
@@ -851,6 +956,9 @@ function initEvents() {
 
 setupPwaInstallUi();
 initEvents();
+renderHeroBanner();
+resetBannerTimer();
+switchTab("home");
 refreshAllStatuses();
 render();
 
